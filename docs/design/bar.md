@@ -36,7 +36,7 @@ start one gap below it.
 
 ```text
 ┌──────────────────────────────────────────────────────────────┐
-│   2 [4] 7                                                    │  ← the bar, 24 px
+│                           2 [4] 7                            │  ← the bar, 24 px
 ├──────────────────────────────────────────────────────────────┤  ← grey line
 │  ┌──────────────┐ ┌──────────┐                               │  ← gap, then tiles
 ```
@@ -47,8 +47,8 @@ start one gap below it.
 - The shown workspace is drawn as a filled block (white text on a lighter grey); the others as
   plain grey text. Empty workspaces that are not shown are left out.
 - At startup every window is on workspace 1, so the bar reads just `1` until windows are moved.
-- Each label is a square cell as wide as the bar is tall, side by side from one layout gap in
-  from the bar's left end (lined up with the tiles), so numbers do not shift as the list changes. The shown workspace's
+- Each label is a square cell as wide as the bar is tall, side by side, the group centered in
+  the bar; it grows from the middle as workspaces fill up. The shown workspace's
   block is inset 3 px (scaled) in its cell, with small rounded corners (GDI `RoundRect`).
 - Square corners and no DWM border: against the screen edges, Windows 11's rounding
   (`DWMWA_WINDOW_CORNER_PREFERENCE` set to `DWMWCP_DONOTROUND`, `DWMWA_BORDER_COLOR` set to
@@ -57,7 +57,7 @@ start one gap below it.
 - History: the first version was edge to edge; after the first live test it became a pill
   centered and sized to its labels, with rounded corners and a DWM outline; then a full-width
   version floating one gap in like a tile; then edge to edge again as a dock, keeping the pill's
-  colours and current-workspace block.
+  colours and current-workspace block, with the numbers first at the left, then centered.
 - Fixed colours: a dark background (`#202020`) with a grey bottom line (`#505050`), grey numbers
   (`#A0A0A0`), and the shown workspace in white on a lighter grey (`#484848`). An earlier blue
   block was replaced by the grey after the live test. Font: Segoe UI semibold, 9 pt, scaled with
@@ -135,7 +135,7 @@ intent wins, and the bar is only a display.
 
 - `bar.rs` (new): `BAR_HEIGHT` (at 96 DPI); `split(work_area, height) -> (bar, tiles)`;
   `labels(shown, occupied) -> Vec<Label>` (shown and occupied workspaces in order, the shown one
-  marked); `place(rect, count, inset) -> Bar` (each label's cell, from one gap in).
+  marked); `place(rect, count, inset) -> Bar` (each label's cell, centered).
 - `model.rs`: `occupied(monitor) -> Vec<Workspace>`, counting tiled, parked and suspended windows.
   `set_monitors` keeps taking the area to tile; the runtime passes the area below the bar.
 
@@ -168,8 +168,9 @@ marked accepted.
 
 - Engine unit tests: `split` (bar on top edge to edge, tiles below, small work areas), `labels`
   (only shown, shown among occupied, shown empty, suspended windows count, floating windows do
-  not), `place` (labels from one gap in, lined up with the tiles, labels that do not fit), DPI
-  scaling, and that `occupied` follows `show`, `send`, `remove`, and monitor unplugging.
+  not), `place` (labels centered, staying centered as the list changes, labels that do not
+  fit), DPI scaling, and that `occupied` follows `show`, `send`, `remove`, and monitor
+  unplugging.
 - Live, following the `live-window-test` skill with `--exit-after`: a bar on each monitor; labels
   update on `Alt+Shift+N` and `Ctrl+Alt+Shift+N` and when a window closes; tiles start below the
   bar; pause hides it; quit removes it; `ktwm list --rects` before and after shows every window

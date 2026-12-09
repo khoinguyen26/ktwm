@@ -123,8 +123,8 @@ impl Bars {
         }
     }
 
-    /// Shows `labels` on `monitor`'s bar, starting `inset` pixels from its left end; places and
-    /// shows the bar, and repaints when anything changed.
+    /// Shows `labels` centered on `monitor`'s bar, keeping `inset` pixels clear at each end;
+    /// places and shows the bar, and repaints when anything changed.
     pub fn set_labels(&mut self, monitor: MonitorId, labels: &[Label], inset: i32) {
         let Some(bar) = self.bars.get_mut(&monitor) else {
             return;

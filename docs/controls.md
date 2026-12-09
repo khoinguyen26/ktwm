@@ -92,12 +92,11 @@ While any window is parked, ktwm keeps a recovery file so a crash cannot strand 
 
 Each monitor has a dark bar docked across the top of its work area, edge to edge, with a thin
 grey line along its bottom. It is 24 px tall at 100% scaling (scaled with the monitor's DPI).
-Tiled windows start one gap (8 px) below it, and its numbers start one gap in from the left,
-lined up with the tiles.
+Tiled windows start one gap (8 px) below it, and its numbers sit in the middle.
 
 ```text
 ┌──────────────────────────────────────────┐
-│   2 [4] 7                                │
+│                 2 [4] 7                  │
 ├──────────────────────────────────────────┤
 │  ┌──────────────────┐ ┌─────────────────┐│
 ```

@@ -3,7 +3,7 @@
 //! bar). Pure arithmetic; `src/win32/bar.rs` creates and paints the windows.
 //!
 //! The bar takes the top of the work area ([`split`]); the tiles keep their usual gap below it.
-//! Its labels start one gap in from its left end, lined up with the tiles.
+//! Its labels sit side by side in the middle of the bar.
 
 use super::geometry::Rect;
 use super::workspace::Workspace;
@@ -74,19 +74,19 @@ pub struct Bar {
 }
 
 /// Lays out `count` labels on a bar at `rect` (from [`split`]): square cells as tall as the bar,
-/// side by side from `inset` pixels in from its left end (the layout gap, so the first label
-/// lines up with the tiles). Labels that do not fit are left out.
+/// side by side, the group centered in the bar. Labels that do not fit with at least `inset`
+/// pixels to spare at each end (the layout gap) are left out.
 #[must_use]
 pub fn place(rect: Rect, count: usize, inset: i32) -> Bar {
     let side = rect.h.max(0);
-    let inset = inset.max(0);
-    let room = rect.w - 2 * inset;
+    let room = rect.w - 2 * inset.max(0);
     let fit = if side > 0 && room > 0 { room / side } else { 0 };
     let n = i32::try_from(count).unwrap_or(i32::MAX).min(fit);
+    let start = (rect.w - n * side) / 2;
     Bar {
         rect,
         cells: (0..n)
-            .map(|i| Rect::new(inset + i * side, 0, side, side))
+            .map(|i| Rect::new(start + i * side, 0, side, side))
             .collect(),
     }
 }
@@ -159,27 +159,30 @@ mod tests {
     }
 
     #[test]
-    fn labels_start_one_gap_in_from_the_left() {
+    fn labels_are_centered_in_the_bar() {
         let bar = place(Rect::new(1920, 0, 1920, 24), 3, 8);
         assert_eq!(bar.rect, Rect::new(1920, 0, 1920, 24));
         assert_eq!(
             bar.cells,
             vec![
-                Rect::new(8, 0, 24, 24),
-                Rect::new(32, 0, 24, 24),
-                Rect::new(56, 0, 24, 24),
+                Rect::new(924, 0, 24, 24),
+                Rect::new(948, 0, 24, 24),
+                Rect::new(972, 0, 24, 24),
             ]
         );
     }
 
     #[test]
-    fn first_label_lines_up_with_the_tiles() {
-        let work = Rect::new(0, 0, 1920, 1160);
-        let (rect, tiles) = split(work, 24);
-        let first = place(rect, 1, 8).cells[0];
-        let inner = tiles.inset(8);
-        assert_eq!(rect.x + first.x, inner.x);
-        assert_eq!(inner.y - rect.bottom(), 8);
+    fn labels_stay_centered_as_the_list_changes() {
+        let rect = Rect::new(0, 0, 1000, 24);
+        for count in 1..=9 {
+            let cells = place(rect, count, 8).cells;
+            let (first, last) = (cells[0], cells[count - 1]);
+            assert!(
+                (first.x - (rect.w - last.right())).abs() <= 1,
+                "{count} labels"
+            );
+        }
     }
 
     #[test]
