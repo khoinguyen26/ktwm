@@ -47,8 +47,17 @@ Windows keep their order:
 | `ktwm` | Start tiling |
 | `ktwm --dry-run` | Run normally, but print the rects it would apply instead of moving windows |
 | `ktwm --exit-after <secs>` | Quit (and restore) on its own after `secs` seconds; used by live tests |
-| `ktwm list` | Print every top-level window with its classification (`tile`, `float`, `ignore`) and the reason. Read-only |
-| `ktwm list --rects` | Same, plus each window's visible frame rect |
+| `ktwm list` | Print the monitors, then every visible top-level window (topmost first) with its monitor and classification (`tile`, `float (reason)`, `ignore (reason)`). Read-only |
+| `ktwm list --rects` | Same, plus each window's visible frame as `x,y wxh` |
+| `ktwm list --all` | Also list hidden windows (usually hundreds) |
+| `ktwm --help`, `ktwm --version` | Usage and version |
 
 `ktwm list` identifies windows by HWND, executable, and class name, never by title
-([Security and privacy](security-and-privacy.md)).
+([Security and privacy](security-and-privacy.md)). Monitors are numbered primary first, then
+left to right.
+
+```text
+HWND        DECISION          MON  EXE                 CLASS
+0x000a01b2  tile              1    notepad.exe         Notepad
+0x000308a0  ignore (cloaked)  1    SystemSettings.exe  Windows.UI.Core.CoreWindow
+```

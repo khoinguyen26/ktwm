@@ -1,0 +1,208 @@
+//! Top-level windows: enumeration and the facts classification needs.
+//!
+//! Every query takes a window handle that may have been destroyed since it was listed. Win32
+//! validates handles, so a stale one makes the call fail or return a default; the window is then
+//! classified on whatever was read, and gone from the next scan.
+
+use std::ffi::c_void;
+
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT};
+use windows::Win32::Graphics::Dwm::{
+    DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DWMWINDOWATTRIBUTE, DwmGetWindowAttribute,
+};
+use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
+use windows::Win32::System::Threading::{
+    GetCurrentProcessId, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    QueryFullProcessImageNameW,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetClassNameW, GetWindow, GetWindowLongPtrW,
+    GetWindowRect, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
+    IsZoomed, WINDOW_LONG_PTR_INDEX, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_THICKFRAME,
+};
+use windows::core::{BOOL, PWSTR};
+
+use super::{Monitor, rect, utf16, window_id};
+use crate::engine::{MonitorId, Rect, WindowFacts, WindowId};
+
+/// A top-level window as a scan found it. Holds no title.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Scanned {
+    pub id: WindowId,
+    pub monitor: MonitorId,
+    /// Executable file name, such as `notepad.exe`; `None` when the process cannot be queried.
+    pub exe: Option<String>,
+    pub facts: WindowFacts,
+}
+
+/// Every top-level window in z-order (topmost first), with its facts. `monitors` (from
+/// [`super::monitors`]) supplies the monitor bounds the full-screen rule needs.
+#[must_use]
+pub fn scan(monitors: &[Monitor]) -> Vec<Scanned> {
+    // SAFETY: no arguments, no memory.
+    let own_pid = unsafe { GetCurrentProcessId() };
+    top_level()
+        .into_iter()
+        .map(|hwnd| inspect(hwnd, own_pid, monitors))
+        .collect()
+}
+
+fn top_level() -> Vec<HWND> {
+    let mut list: Vec<HWND> = Vec::new();
+    // SAFETY: `collect` only pushes onto `list` through the LPARAM, which points at a live local
+    // for the whole (synchronous) enumeration.
+    if let Err(err) = unsafe { EnumWindows(Some(collect), LPARAM(&raw mut list as isize)) } {
+        eprintln!("ktwm: EnumWindows failed: {err}");
+    }
+    list
+}
+
+unsafe extern "system" fn collect(hwnd: HWND, data: LPARAM) -> BOOL {
+    // SAFETY: `top_level` passes a pointer to its `Vec<HWND>`, alive and not otherwise borrowed
+    // until EnumWindows returns.
+    let list = unsafe { &mut *(data.0 as *mut Vec<HWND>) };
+    list.push(hwnd);
+    true.into()
+}
+
+fn inspect(hwnd: HWND, own_pid: u32, monitors: &[Monitor]) -> Scanned {
+    let style = window_long(hwnd, GWL_STYLE);
+    let ex_style = window_long(hwnd, GWL_EXSTYLE);
+    let pid = process_id(hwnd);
+    let monitor = monitor_of(hwnd);
+    let facts = WindowFacts {
+        visible: is_visible(hwnd),
+        cloaked: is_cloaked(hwnd),
+        class: class_name(hwnd),
+        own_process: pid == own_pid,
+        tool_window: ex_style & WS_EX_TOOLWINDOW.0 != 0,
+        no_activate: ex_style & WS_EX_NOACTIVATE.0 != 0,
+        app_window: ex_style & WS_EX_APPWINDOW.0 != 0,
+        has_title: has_title(hwnd),
+        minimized: is_minimized(hwnd),
+        maximized: is_maximized(hwnd),
+        owned: has_owner(hwnd),
+        resizable: style & WS_THICKFRAME.0 != 0,
+        has_caption: style & WS_CAPTION.0 == WS_CAPTION.0,
+        frame: frame(hwnd),
+        monitor: monitors
+            .iter()
+            .find(|m| m.id == monitor)
+            .map_or_else(Rect::default, |m| m.bounds),
+    };
+    Scanned {
+        id: window_id(hwnd),
+        monitor,
+        exe: exe_name(pid),
+        facts,
+    }
+}
+
+fn is_visible(hwnd: HWND) -> bool {
+    // SAFETY: reads window state only; a stale handle returns false.
+    unsafe { IsWindowVisible(hwnd) }.as_bool()
+}
+
+fn is_minimized(hwnd: HWND) -> bool {
+    // SAFETY: reads window state only; a stale handle returns false.
+    unsafe { IsIconic(hwnd) }.as_bool()
+}
+
+fn is_maximized(hwnd: HWND) -> bool {
+    // SAFETY: reads window state only; a stale handle returns false.
+    unsafe { IsZoomed(hwnd) }.as_bool()
+}
+
+fn has_title(hwnd: HWND) -> bool {
+    // SAFETY: returns a length only; the title itself is never read.
+    unsafe { GetWindowTextLengthW(hwnd) > 0 }
+}
+
+fn has_owner(hwnd: HWND) -> bool {
+    // SAFETY: reads a handle only; no owner (or a stale handle) is an error or a null handle.
+    unsafe { GetWindow(hwnd, GW_OWNER) }.is_ok_and(|owner| !owner.is_invalid())
+}
+
+/// `GWL_STYLE` or `GWL_EXSTYLE`; both are 32-bit flag sets, so truncating is intended.
+fn window_long(hwnd: HWND, index: WINDOW_LONG_PTR_INDEX) -> u32 {
+    // SAFETY: reads a window attribute only; a stale handle returns 0.
+    unsafe { GetWindowLongPtrW(hwnd, index) as u32 }
+}
+
+fn class_name(hwnd: HWND) -> String {
+    let mut buf = [0u16; 256];
+    // SAFETY: writes at most `buf.len()` UTF-16 units into `buf`.
+    let len = unsafe { GetClassNameW(hwnd, &mut buf) };
+    let len = usize::try_from(len).unwrap_or(0).min(buf.len());
+    utf16(&buf[..len])
+}
+
+fn is_cloaked(hwnd: HWND) -> bool {
+    let mut cloaked: u32 = 0;
+    dwm_attribute(hwnd, DWMWA_CLOAKED, &mut cloaked) && cloaked != 0
+}
+
+/// The visible frame, without the invisible resize borders; falls back to the window rect.
+fn frame(hwnd: HWND) -> Rect {
+    let mut r = RECT::default();
+    if dwm_attribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &mut r) {
+        return rect(r);
+    }
+    // SAFETY: writes one RECT into `r`.
+    if unsafe { GetWindowRect(hwnd, &raw mut r) }.is_ok() {
+        rect(r)
+    } else {
+        Rect::default()
+    }
+}
+
+/// Reads a DWM attribute into `out`; returns whether it succeeded. `T` must be the attribute's
+/// documented type (`u32` for `DWMWA_CLOAKED`, `RECT` for `DWMWA_EXTENDED_FRAME_BOUNDS`).
+fn dwm_attribute<T: Copy>(hwnd: HWND, attribute: DWMWINDOWATTRIBUTE, out: &mut T) -> bool {
+    let size = u32::try_from(size_of::<T>()).unwrap_or(0);
+    // SAFETY: DWM writes at most `size` bytes, the size of `*out`, which is a plain Copy value.
+    unsafe { DwmGetWindowAttribute(hwnd, attribute, (out as *mut T).cast::<c_void>(), size) }
+        .is_ok()
+}
+
+fn monitor_of(hwnd: HWND) -> MonitorId {
+    // SAFETY: returns a handle only; DEFAULTTONEAREST always yields a monitor.
+    let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
+    MonitorId(monitor.0 as isize)
+}
+
+fn process_id(hwnd: HWND) -> u32 {
+    let mut pid = 0u32;
+    // SAFETY: writes one u32 into `pid`.
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&raw mut pid)) };
+    pid
+}
+
+/// The executable's file name (`notepad.exe`), not its full path.
+fn exe_name(pid: u32) -> Option<String> {
+    if pid == 0 {
+        return None;
+    }
+    // SAFETY: opens a query-only handle, closed below on every path.
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
+    let mut buf = [0u16; 1024];
+    let mut len = buf.len() as u32;
+    // SAFETY: writes at most `len` UTF-16 units into `buf` and the written length into `len`.
+    let queried = unsafe {
+        QueryFullProcessImageNameW(
+            process,
+            PROCESS_NAME_WIN32,
+            PWSTR(buf.as_mut_ptr()),
+            &raw mut len,
+        )
+    };
+    // SAFETY: `process` is the handle opened above and is not used afterwards.
+    if let Err(err) = unsafe { CloseHandle(process) } {
+        eprintln!("ktwm: CloseHandle failed: {err}");
+    }
+    queried.ok()?;
+    let len = usize::try_from(len).unwrap_or(0).min(buf.len());
+    let path = utf16(&buf[..len]);
+    path.rsplit('\\').next().map(str::to_owned)
+}
