@@ -82,6 +82,17 @@ fn remove_forgets_a_window() {
 }
 
 #[test]
+fn knows_tiled_floating_and_suspended_windows() {
+    let mut model = three();
+    model.toggle_float(w(2), M1);
+    model.suspend(w(3));
+    assert!(model.knows(w(1)) && model.knows(w(2)) && model.knows(w(3)));
+    assert!(!model.knows(w(9)));
+    model.remove(w(3));
+    assert!(!model.knows(w(3)));
+}
+
+#[test]
 fn suspended_window_returns_to_its_place() {
     let mut model = three();
     assert!(model.suspend(w(1)));

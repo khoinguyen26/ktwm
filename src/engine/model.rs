@@ -138,6 +138,14 @@ impl Model {
         self.locate(window).map(|(m, _)| self.monitors[m].id)
     }
 
+    /// Whether the model tracks `window` at all: tiled, floating, or suspended.
+    #[must_use]
+    pub fn knows(&self, window: WindowId) -> bool {
+        self.is_tiled(window)
+            || self.floating.contains_key(&window)
+            || self.suspended.contains_key(&window)
+    }
+
     /// Why the model keeps `window` floating, if it does ([`FloatReason::User`] or
     /// [`FloatReason::Unmovable`]).
     #[must_use]

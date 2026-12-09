@@ -16,14 +16,14 @@ use windows::Win32::System::Threading::{
     QueryFullProcessImageNameW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetClassNameW, GetWindow, GetWindowLongPtrW,
-    GetWindowRect, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
-    IsZoomed, WINDOW_LONG_PTR_INDEX, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW, WS_THICKFRAME,
+    EnumWindows, GA_ROOT, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetAncestor, GetClassNameW, GetWindow,
+    GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic,
+    IsWindow, IsWindowVisible, IsZoomed, WINDOW_LONG_PTR_INDEX, WS_CAPTION, WS_EX_APPWINDOW,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_THICKFRAME,
 };
 use windows::core::{BOOL, PWSTR};
 
-use super::{Monitor, rect, utf16, window_id};
+use super::{Monitor, hwnd, rect, utf16, window_id};
 use crate::engine::{MonitorId, Rect, WindowFacts, WindowId};
 
 /// A top-level window as a scan found it. Holds no title.
@@ -46,6 +46,40 @@ pub fn scan(monitors: &[Monitor]) -> Vec<Scanned> {
         .into_iter()
         .map(|hwnd| inspect(hwnd, own_pid, monitors))
         .collect()
+}
+
+/// One window's facts, for an event about it. `None` when it no longer exists or is not a
+/// top-level window (events also arrive for child windows).
+#[must_use]
+pub fn inspect_window(id: WindowId, monitors: &[Monitor]) -> Option<Scanned> {
+    let handle = hwnd(id);
+    // SAFETY: returns a handle only; a stale handle returns null.
+    let root = unsafe { GetAncestor(handle, GA_ROOT) };
+    if !is_alive(id) || root != handle {
+        return None;
+    }
+    // SAFETY: no arguments, no memory.
+    let own_pid = unsafe { GetCurrentProcessId() };
+    Some(inspect(handle, own_pid, monitors))
+}
+
+/// Whether the window still exists.
+#[must_use]
+pub fn is_alive(id: WindowId) -> bool {
+    // SAFETY: validates the handle only.
+    unsafe { IsWindow(Some(hwnd(id))) }.as_bool()
+}
+
+/// The monitor a window is on (the nearest one if it is off-screen).
+#[must_use]
+pub fn monitor_of_window(id: WindowId) -> MonitorId {
+    monitor_of(hwnd(id))
+}
+
+/// The executable that owns a window, such as `notepad.exe`.
+#[must_use]
+pub fn exe_of(id: WindowId) -> Option<String> {
+    exe_name(process_id(hwnd(id)))
 }
 
 fn top_level() -> Vec<HWND> {
@@ -144,11 +178,18 @@ fn is_cloaked(hwnd: HWND) -> bool {
 }
 
 /// The visible frame, without the invisible resize borders; falls back to the window rect.
-fn frame(hwnd: HWND) -> Rect {
+pub(super) fn frame(hwnd: HWND) -> Rect {
     let mut r = RECT::default();
     if dwm_attribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &mut r) {
-        return rect(r);
+        rect(r)
+    } else {
+        window_rect(hwnd)
     }
+}
+
+/// `GetWindowRect`: the frame plus the invisible resize borders.
+pub(super) fn window_rect(hwnd: HWND) -> Rect {
+    let mut r = RECT::default();
     // SAFETY: writes one RECT into `r`.
     if unsafe { GetWindowRect(hwnd, &raw mut r) }.is_ok() {
         rect(r)

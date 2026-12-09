@@ -1,11 +1,15 @@
 use std::process::ExitCode;
 
+use ktwm::cli::RunOptions;
 use ktwm::list;
 
 const USAGE: &str = "\
-usage: ktwm [list [--rects] [--all]] | --help | --version
+usage: ktwm [--dry-run] [--exit-after SECS] | list [--rects] [--all] | --help | --version
 
-  ktwm             start tiling (not implemented yet)
+  ktwm             tile windows until Alt+Shift+Q; restores every window on exit
+      --dry-run    print where windows would go instead of moving them
+      --exit-after SECS
+                   quit (and restore) after SECS seconds
   ktwm list        show monitors and how each visible top-level window is classified;
                    read-only, moves nothing
       --rects      also show each window's visible frame
@@ -28,11 +32,10 @@ fn main() -> ExitCode {
             Ok(options) => run_list(options),
             Err(message) => usage_error(&message),
         },
-        [] => {
-            eprintln!("ktwm: tiling is not implemented yet; try `ktwm list`");
-            ExitCode::FAILURE
-        }
-        [other, ..] => usage_error(&format!("unknown argument {other:?}")),
+        flags => match RunOptions::parse(flags) {
+            Ok(options) => run(options),
+            Err(message) => usage_error(&message),
+        },
     }
 }
 
@@ -73,6 +76,23 @@ fn run_list(options: list::Options) -> ExitCode {
         .collect();
     print!("{}", list::render(&monitor_rows, &rows, options));
     ExitCode::SUCCESS
+}
+
+#[cfg(windows)]
+fn run(options: RunOptions) -> ExitCode {
+    match ktwm::win32::run(options) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("ktwm: {message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn run(_options: RunOptions) -> ExitCode {
+    eprintln!("ktwm: needs Windows");
+    ExitCode::FAILURE
 }
 
 #[cfg(not(windows))]

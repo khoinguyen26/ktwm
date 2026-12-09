@@ -60,9 +60,53 @@ impl Rect {
     }
 }
 
+/// The window rect to set so that a window's **visible** frame lands exactly on `target`.
+///
+/// Windows 10/11 windows carry invisible resize borders: `window` (`GetWindowRect`) is larger than
+/// `frame` (`DWMWA_EXTENDED_FRAME_BOUNDS`). The difference on each side is added back around
+/// `target`. Without a usable frame, `target` is returned as is.
+#[must_use]
+pub const fn outer_for_visible(target: Rect, window: Rect, frame: Rect) -> Rect {
+    if !frame.is_visible() {
+        return target;
+    }
+    let left = target.x - (frame.x - window.x);
+    let top = target.y - (frame.y - window.y);
+    let right = target.right() + (window.right() - frame.right());
+    let bottom = target.bottom() + (window.bottom() - frame.bottom());
+    Rect::new(left, top, right - left, bottom - top)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::Rect;
+    use super::{Rect, outer_for_visible};
+
+    #[test]
+    fn invisible_borders_are_added_around_the_target() {
+        // Typical Windows 11 window: 7 px invisible borders left, right and bottom; none on top.
+        let window = Rect::new(93, 100, 814, 607);
+        let frame = Rect::new(100, 100, 800, 600);
+        assert_eq!(
+            outer_for_visible(Rect::new(8, 8, 1042, 1064), window, frame),
+            Rect::new(1, 8, 1056, 1071)
+        );
+    }
+
+    #[test]
+    fn borderless_windows_are_placed_as_is() {
+        let r = Rect::new(0, 0, 500, 400);
+        let target = Rect::new(8, 8, 100, 100);
+        assert_eq!(outer_for_visible(target, r, r), target);
+    }
+
+    #[test]
+    fn missing_frame_falls_back_to_the_target() {
+        let target = Rect::new(8, 8, 100, 100);
+        assert_eq!(
+            outer_for_visible(target, Rect::new(0, 0, 50, 50), Rect::default()),
+            target
+        );
+    }
 
     #[test]
     fn edges_are_exclusive() {

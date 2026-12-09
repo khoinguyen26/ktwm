@@ -2,18 +2,43 @@
 //! wrapped in a safe function here; the rest of ktwm sees only engine types (`WindowId`,
 //! `MonitorId`, `Rect`, `WindowFacts`). See the `win32-windowing` skill for the API notes.
 
+mod app;
+mod hooks;
+mod hotkeys;
 mod monitors;
+mod place;
+mod runtime;
 mod window;
 
+pub use app::run;
 pub use monitors::{Monitor, monitors};
 pub use window::{Scanned, scan};
+
+use std::ffi::c_void;
 
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
+use windows::Win32::UI::WindowsAndMessaging::SetTimer;
 
 use crate::engine::{Rect, WindowId};
+
+/// Timers on ktwm's hidden window, by `WM_TIMER` id.
+mod timer {
+    /// Window events settle for this long before they are processed.
+    pub const DEBOUNCE: usize = 1;
+    pub const DEBOUNCE_MS: u32 = 40;
+    /// After windows move, apply the layout once more: apps that were un-maximized or changed
+    /// DPI have resized themselves by then.
+    pub const SETTLE: usize = 2;
+    pub const SETTLE_MS: u32 = 250;
+    /// Display and taskbar changes settle for this long before a rescan.
+    pub const DISPLAY: usize = 3;
+    pub const DISPLAY_MS: u32 = 500;
+    /// `--exit-after`.
+    pub const EXIT: usize = 4;
+}
 
 /// Makes every coordinate ktwm reads or writes physical pixels. Call first, before any window
 /// exists. Failing (for example because a manifest already set it) is reported, not fatal.
@@ -26,9 +51,22 @@ pub fn set_dpi_awareness() {
     }
 }
 
+/// (Re)starts timer `id` on `window`; an existing timer with that id starts over.
+fn set_timer(window: HWND, id: usize, ms: u32) {
+    // SAFETY: a window-bound timer without a callback; WM_TIMER goes to `window`'s procedure.
+    if unsafe { SetTimer(Some(window), id, ms, None) } == 0 {
+        eprintln!("ktwm: SetTimer {id} failed");
+    }
+}
+
 /// An `HWND`'s value as an engine id.
 fn window_id(hwnd: HWND) -> WindowId {
     WindowId(hwnd.0 as isize)
+}
+
+/// An engine id back to the `HWND` it came from.
+fn hwnd(id: WindowId) -> HWND {
+    HWND(id.0 as *mut c_void)
 }
 
 /// A Win32 `RECT` (left/top/right/bottom) as an engine rect (origin and size).

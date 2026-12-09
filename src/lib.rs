@@ -2,8 +2,9 @@
 //!
 //! [`engine`] holds all decisions as platform-free logic on plain data. `win32` is the Windows
 //! boundary and the only module allowed `unsafe`. [`list`] formats the read-only `ktwm list`
-//! report.
+//! report; [`cli`] parses the flags for running.
 
+pub mod cli;
 pub mod engine;
 pub mod list;
 #[cfg(windows)]

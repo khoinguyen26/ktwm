@@ -1,0 +1,257 @@
+//! Startup, the hidden window and its message loop, and every way out (each restores windows):
+//! the quit hotkey, Ctrl+C or console close, sign-out or shutdown, `--exit-after`, and panics.
+
+use std::cell::RefCell;
+use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
+use std::time::{Duration, Instant};
+
+use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::System::Console::{CTRL_BREAK_EVENT, CTRL_C_EVENT, SetConsoleCtrlHandler};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::WindowsAndMessaging::{
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, KillTimer, MSG,
+    PostMessageW, PostQuitMessage, RegisterClassExW, SPI_SETWORKAREA, TranslateMessage, WM_APP,
+    WM_DISPLAYCHANGE, WM_ENDSESSION, WM_HOTKEY, WM_QUERYENDSESSION, WM_SETTINGCHANGE, WM_TIMER,
+    WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_POPUP,
+};
+use windows::core::{BOOL, w};
+
+use super::hooks;
+use super::runtime::{Flow, Runtime};
+use super::{hotkeys, place, set_dpi_awareness, set_timer, timer};
+use crate::cli::RunOptions;
+use crate::engine::Command;
+
+/// Posted by the console handler (another thread): restore and quit.
+const WM_APP_QUIT: u32 = WM_APP + 1;
+
+thread_local! {
+    static RUNTIME: RefCell<Option<Runtime>> = const { RefCell::new(None) };
+}
+
+/// The hidden window, for the console handler thread.
+static WINDOW: AtomicPtr<core::ffi::c_void> = AtomicPtr::new(std::ptr::null_mut());
+/// Set once windows are restored at exit; the console handler waits for it.
+static FINISHED: AtomicBool = AtomicBool::new(false);
+
+/// Runs the window manager until it quits. Windows are restored on every exit path.
+pub fn run(options: RunOptions) -> Result<(), String> {
+    set_dpi_awareness();
+    let window = create_window()?;
+
+    let failed = hotkeys::register(window);
+    for (key, _, reason) in &failed {
+        eprintln!("ktwm: could not register {key}: {reason}");
+    }
+    if failed
+        .iter()
+        .any(|(_, command, _)| *command == Command::Quit)
+    {
+        hotkeys::unregister(window);
+        destroy(window);
+        return Err("the quit hotkey is taken (is ktwm already running?); not starting".into());
+    }
+
+    let hooks = hooks::install(window)?;
+    install_exit_handlers();
+    RUNTIME.with(|r| *r.borrow_mut() = Some(Runtime::new(window, options.dry_run)));
+    with_runtime(Runtime::rescan);
+    let (tiled, monitors) = RUNTIME.with(|r| r.borrow().as_ref().map_or((0, 0), Runtime::summary));
+    let mode = if options.dry_run {
+        " (dry run: nothing moves)"
+    } else {
+        ""
+    };
+    eprintln!(
+        "ktwm: tiling {tiled} windows on {monitors} monitors{mode}. Alt+Shift+Q quits and restores them."
+    );
+    if let Some(secs) = options.exit_after {
+        set_timer(window, timer::EXIT, secs.saturating_mul(1000));
+    }
+
+    message_loop();
+
+    let restored = place::restore_all();
+    eprintln!("ktwm: restored {restored} windows");
+    drop(hooks);
+    hotkeys::unregister(window);
+    RUNTIME.with(|r| r.borrow_mut().take());
+    destroy(window);
+    FINISHED.store(true, Ordering::SeqCst);
+    Ok(())
+}
+
+fn create_window() -> Result<HWND, String> {
+    // SAFETY: no module name: the handle of ktwm's own executable.
+    let module = unsafe { GetModuleHandleW(None) }.map_err(|e| e.message())?;
+    let instance = HINSTANCE::from(module);
+    let class = WNDCLASSEXW {
+        cbSize: size_of::<WNDCLASSEXW>() as u32,
+        lpfnWndProc: Some(window_proc),
+        hInstance: instance,
+        lpszClassName: w!("ktwm"),
+        ..Default::default()
+    };
+    // SAFETY: a fully initialized class with a 'static name and procedure.
+    if unsafe { RegisterClassExW(&raw const class) } == 0 {
+        return Err("RegisterClassExW failed".into());
+    }
+    // A hidden top-level window, not a message-only one: only top-level windows receive the
+    // display, work-area and end-session broadcasts.
+    // SAFETY: the class registered above; static strings; never shown.
+    let window = unsafe {
+        CreateWindowExW(
+            WS_EX_TOOLWINDOW,
+            w!("ktwm"),
+            w!("ktwm"),
+            WS_POPUP,
+            0,
+            0,
+            0,
+            0,
+            None,
+            None,
+            Some(instance),
+            None,
+        )
+    }
+    .map_err(|e| format!("CreateWindowExW failed: {}", e.message()))?;
+    WINDOW.store(window.0, Ordering::SeqCst);
+    Ok(window)
+}
+
+fn destroy(window: HWND) {
+    WINDOW.store(std::ptr::null_mut(), Ordering::SeqCst);
+    // SAFETY: ktwm's own window, destroyed once on this thread.
+    if let Err(err) = unsafe { DestroyWindow(window) } {
+        eprintln!("ktwm: DestroyWindow failed: {}", err.message());
+    }
+}
+
+fn message_loop() {
+    let mut msg = MSG::default();
+    loop {
+        // SAFETY: fills `msg`; returns 0 on WM_QUIT and -1 on error.
+        let result = unsafe { GetMessageW(&raw mut msg, None, 0, 0) }.0;
+        if result == 0 || result == -1 {
+            break;
+        }
+        // SAFETY: `msg` was just filled in by GetMessageW.
+        unsafe {
+            let _translated = TranslateMessage(&raw const msg);
+            DispatchMessageW(&raw const msg);
+        }
+    }
+}
+
+/// Runs `f` on the runtime. Returns `None` when there is none, or when it is busy because a
+/// Win32 call re-entered the window procedure; the caller then retries the message later.
+fn with_runtime<T>(f: impl FnOnce(&mut Runtime) -> T) -> Option<T> {
+    RUNTIME.with(|r| {
+        let mut runtime = r.try_borrow_mut().ok()?;
+        runtime.as_mut().map(f)
+    })
+}
+
+unsafe extern "system" fn window_proc(
+    window: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    match msg {
+        WM_HOTKEY => {
+            if let Some(command) = hotkeys::command(wparam.0) {
+                match with_runtime(|rt| rt.command(command)) {
+                    Some(Flow::Quit) => quit(),
+                    Some(Flow::Continue) => {}
+                    None => repost(window, msg, wparam, lparam),
+                }
+            }
+        }
+        WM_TIMER => on_timer(window, wparam.0),
+        WM_DISPLAYCHANGE => set_timer(window, timer::DISPLAY, timer::DISPLAY_MS),
+        WM_SETTINGCHANGE if wparam.0 == SPI_SETWORKAREA.0 as usize => {
+            set_timer(window, timer::DISPLAY, timer::DISPLAY_MS);
+        }
+        WM_APP_QUIT => quit(),
+        WM_QUERYENDSESSION => return LRESULT(1),
+        WM_ENDSESSION if wparam.0 != 0 => {
+            // Windows is signing out or shutting down: this may be the last chance.
+            place::restore_all();
+        }
+        _ => {
+            // SAFETY: the default procedure for messages ktwm does not handle.
+            return unsafe { DefWindowProcW(window, msg, wparam, lparam) };
+        }
+    }
+    LRESULT(0)
+}
+
+fn on_timer(window: HWND, id: usize) {
+    // SAFETY: a timer on ktwm's own window; all of them are one-shot.
+    let _already_gone = unsafe { KillTimer(Some(window), id) }.is_err();
+    let ran = match id {
+        timer::DEBOUNCE => with_runtime(|rt| rt.process(hooks::take_pending())),
+        timer::SETTLE => with_runtime(Runtime::settle),
+        timer::DISPLAY => with_runtime(Runtime::rescan),
+        timer::EXIT => {
+            eprintln!("ktwm: --exit-after reached");
+            quit();
+            Some(())
+        }
+        _ => Some(()),
+    };
+    if ran.is_none() {
+        // The runtime was busy: try again shortly.
+        set_timer(window, id, timer::DEBOUNCE_MS);
+    }
+}
+
+fn repost(window: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) {
+    // SAFETY: posts a message back to ktwm's own window.
+    if let Err(err) = unsafe { PostMessageW(Some(window), msg, wparam, lparam) } {
+        eprintln!("ktwm: could not retry message {msg:#x}: {}", err.message());
+    }
+}
+
+/// Restores every window, then ends the message loop.
+fn quit() {
+    place::restore_all();
+    // SAFETY: posts WM_QUIT to this thread's queue.
+    unsafe { PostQuitMessage(0) };
+}
+
+fn install_exit_handlers() {
+    // SAFETY: a 'static handler; it only posts a message and waits on atomics.
+    if let Err(err) = unsafe { SetConsoleCtrlHandler(Some(on_console), true) } {
+        eprintln!("ktwm: SetConsoleCtrlHandler failed: {}", err.message());
+    }
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let restored = place::restore_after_panic();
+        eprintln!("ktwm: panicked; restored {restored} windows");
+        default_hook(info);
+    }));
+}
+
+/// Ctrl+C, Ctrl+Break, console close, sign-out, shutdown. Runs on a thread of its own, so it
+/// never touches ktwm's state: it asks the main thread to quit, and for the events after which
+/// Windows ends the process, waits (up to about 4.5 s) until the windows are restored.
+unsafe extern "system" fn on_console(event: u32) -> BOOL {
+    let window = WINDOW.load(Ordering::SeqCst);
+    if !window.is_null() {
+        // SAFETY: posting to a window owned by another thread is allowed; a stale handle fails.
+        let _gone =
+            unsafe { PostMessageW(Some(HWND(window)), WM_APP_QUIT, WPARAM(0), LPARAM(0)) }.is_err();
+    }
+    if event != CTRL_C_EVENT && event != CTRL_BREAK_EVENT {
+        let deadline = Instant::now() + Duration::from_millis(4500);
+        while !FINISHED.load(Ordering::SeqCst) && Instant::now() < deadline {
+            // This is the console handler's own thread, not the message loop.
+            #[allow(clippy::disallowed_methods)]
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    true.into()
+}
