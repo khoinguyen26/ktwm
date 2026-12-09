@@ -26,7 +26,8 @@ Optionally copy it somewhere stable, such as `$env:LOCALAPPDATA\Programs\ktwm\kt
    - komorebi: `komorebic stop`
    - GlazeWM: quit it from its tray icon
    - PowerToys FancyZones: turn it off in PowerToys settings
-2. Save unsaved work (ktwm moves every open app window).
+2. Save unsaved work (ktwm moves every open app window, and un-maximizes maximized ones to tile
+   them; quitting maximizes them again). `ktwm list` shows beforehand what it will tile.
 3. Run `ktwm.exe`. If a hotkey is already taken by another app, ktwm says which one. If the quit
    hotkey is taken, it exits without moving anything.
 

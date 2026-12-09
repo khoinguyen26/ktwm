@@ -28,7 +28,7 @@ checked in this order; the first match wins. They are implemented in `src/engine
 | Reason | Rule |
 | --- | --- |
 | `owned` | has an owner (`GetWindow(GW_OWNER)`), such as dialogs and tool palettes, unless it is forced onto the taskbar (`WS_EX_APPWINDOW`) |
-| `maximized` | maximized; rejoins the layout at its old place when restored |
+| `maximized` | you maximized it while ktwm runs; rejoins the layout at its old place when restored. Windows that are already maximized when ktwm starts, or when you press `Alt+Shift+R`, are un-maximized and tiled instead; pause and quit maximize them again |
 | `fullscreen` | no caption and covers its whole monitor (games, video); rejoins when restored |
 | `not-resizable` | no `WS_THICKFRAME`, such as splash screens and fixed-size dialogs |
 | `unmovable` | ktwm failed to move it, usually because it runs as administrator (see below); kept floating until it closes |

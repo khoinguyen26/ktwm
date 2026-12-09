@@ -43,7 +43,7 @@ fn usage_error(message: &str) -> ExitCode {
 
 #[cfg(windows)]
 fn run_list(options: list::Options) -> ExitCode {
-    use ktwm::engine::classify;
+    use ktwm::engine::{Context, classify};
     use ktwm::win32;
 
     win32::set_dpi_awareness();
@@ -60,7 +60,8 @@ fn run_list(options: list::Options) -> ExitCode {
         .into_iter()
         .map(|w| list::Row {
             window: w.id,
-            decision: classify(&w.facts),
+            decision: classify(&w.facts, Context::Scan),
+            maximized: w.facts.maximized,
             monitor: monitors
                 .iter()
                 .position(|m| m.id == w.monitor)

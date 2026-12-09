@@ -6,7 +6,8 @@ where they were tiled: visible and usable.
 ## Normal Restore
 
 When ktwm first manages a window, it records the window's placement (position, size, and whether it
-was maximized) in memory. These all restore every managed window to that placement:
+was maximized) in memory, before un-maximizing it to tile it. These all restore every managed window
+to that placement, maximizing again the windows that were maximized:
 
 - `Alt+Shift+P` (pause), and `Alt+Shift+Q` (quit)
 - `Ctrl+C` or closing the console window ktwm runs in

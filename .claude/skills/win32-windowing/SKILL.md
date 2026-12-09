@@ -89,8 +89,11 @@ SetWindowPos(hwnd, None, x, y, w, h,
 - `SWP_ASYNCWINDOWPOS` posts the change to the window's own thread, so a hung app cannot block ktwm.
   It also means the move has not happened when the call returns; do not read the rect back right
   away.
-- A maximized window ignores or mangles a plain move; ktwm floats maximized windows instead of
-  un-maximizing them.
+- A maximized window ignores or mangles a plain move. To tile a window adopted while maximized
+  (a scan, `Context::Scan`): record its `WINDOWPLACEMENT` first, then
+  `ShowWindowAsync(hwnd, SW_RESTORE)` followed by `SetWindowPos(..., SWP_ASYNCWINDOWPOS)`. Both are
+  posted to the window's own thread and run in that order, so a hung app cannot block ktwm. A
+  window maximized during a session (`Context::Event`) is left maximized.
 - Moving to a monitor with a different DPI sends the app `WM_DPICHANGED`, and many apps resize
   themselves to the suggested rect. Apply the rect, then apply it again after the app settles (on
   the next debounce tick, or on the location event that is not ours).

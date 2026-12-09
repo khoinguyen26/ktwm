@@ -77,8 +77,11 @@ adapted to Win32 and kept deliberately small.
   windows, our own process, the shell (`Progman`, `WorkerW`, `Shell_TrayWnd`,
   `Shell_SecondaryTrayWnd`), and windows we fail to move (elevated windows under UIPI). Unsure means
   float, never force.
-- User intent wins: a window the user maximizes, minimizes, or makes full-screen leaves the layout
-  until it is restored; ktwm never fights it.
+- User intent wins: a window the user maximizes, minimizes, or makes full-screen while ktwm runs
+  leaves the layout until it is restored; ktwm never fights it.
+- Windows already maximized at a full scan (startup, `Alt+Shift+R`) are adopted: un-maximized and
+  tiled (`Context::Scan` in `src/engine/classify.rs`). Record the placement *before*
+  un-maximizing, so pause and quit maximize them again.
 - The quit hotkey must register. If it cannot, ktwm reports the conflict and exits without moving
   any window; other failed hotkeys are reported but do not stop tiling.
 - Ignore our own writes: remember the rect last applied per window, so the resulting location events

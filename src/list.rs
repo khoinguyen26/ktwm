@@ -16,7 +16,10 @@ pub struct MonitorRow {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Row {
     pub window: WindowId,
+    /// As startup would classify it ([`Context::Scan`](crate::engine::Context::Scan)).
     pub decision: Decision,
+    /// Currently maximized: a `tile` decision then means ktwm will un-maximize it.
+    pub maximized: bool,
     /// 1-based index into the monitor list.
     pub monitor: Option<usize>,
     pub exe: Option<String>,
@@ -77,7 +80,7 @@ pub fn render(monitors: &[MonitorRow], rows: &[Row], options: Options) -> String
         .map(|r| {
             let mut cells = vec![
                 r.window.to_string(),
-                r.decision.to_string(),
+                decision_label(r),
                 r.monitor.map_or_else(|| "-".into(), |m| m.to_string()),
                 r.exe.clone().unwrap_or_else(|| "?".into()),
                 r.class.clone(),
@@ -108,6 +111,15 @@ pub fn render(monitors: &[MonitorRow], rows: &[Row], options: Options) -> String
     }
     out.push('\n');
     out
+}
+
+/// `tile (unmaximize)` for a maximized window that startup would tile; otherwise the decision.
+fn decision_label(row: &Row) -> String {
+    if row.maximized && row.decision == Decision::Tile {
+        "tile (unmaximize)".into()
+    } else {
+        row.decision.to_string()
+    }
 }
 
 /// `x,y wxh`, such as `0,0 1920x1080`.
@@ -146,6 +158,7 @@ mod tests {
         Row {
             window: WindowId(id),
             decision,
+            maximized: false,
             monitor: Some(1),
             exe: exe.map(str::to_owned),
             class: class.into(),
@@ -206,6 +219,15 @@ HWND        DECISION        MON  EXE          CLASS
 3 shown: 1 tile, 1 float, 1 ignore. 1 hidden window not shown (--all lists them).
 ";
         assert_eq!(render(&monitors, &rows, Options::default()), expected);
+    }
+
+    #[test]
+    fn maximized_windows_to_tile_are_marked() {
+        let (monitors, mut rows) = sample();
+        rows[0].maximized = true;
+        let out = render(&monitors, &rows, Options::default());
+        assert!(out.contains("0x00000010  tile (unmaximize)  1    notepad.exe"));
+        assert!(out.contains("1 tile, 1 float"), "still counted as tile");
     }
 
     #[test]

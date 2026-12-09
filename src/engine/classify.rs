@@ -127,9 +127,20 @@ impl fmt::Display for Decision {
     }
 }
 
+/// When a window is being classified. Only maximized windows are treated differently.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum Context {
+    /// A full scan: startup or `Alt+Shift+R`. Windows that are already maximized are adopted:
+    /// classified as if restored, so they tile (the Win32 layer un-maximizes them, after recording
+    /// their placement so quit and pause can maximize them again).
+    Scan,
+    /// A window event while ktwm runs. A window the user maximizes floats until it is restored.
+    Event,
+}
+
 /// Classifies a window. The first matching rule wins: ignore rules, then float rules, then tile.
 #[must_use]
-pub fn classify(facts: &WindowFacts) -> Decision {
+pub fn classify(facts: &WindowFacts, context: Context) -> Decision {
     use Decision::{Float, Ignore, Tile};
 
     let ignore = if !facts.visible {
@@ -157,9 +168,11 @@ pub fn classify(facts: &WindowFacts) -> Decision {
 
     if facts.owned && !facts.app_window {
         Float(FloatReason::Owned)
-    } else if facts.maximized {
+    } else if facts.maximized && context == Context::Event {
         Float(FloatReason::Maximized)
-    } else if is_fullscreen(facts) {
+    } else if !facts.maximized && is_fullscreen(facts) {
+        // A maximized window (adopted by a scan) is judged as it will be once restored; its
+        // current frame says nothing about that.
         Float(FloatReason::Fullscreen)
     } else if !facts.resizable {
         Float(FloatReason::NotResizable)
@@ -175,7 +188,9 @@ fn is_fullscreen(facts: &WindowFacts) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Decision, FloatReason, IgnoreReason, SHELL_CLASSES, WindowFacts, classify};
+    use super::{
+        Context, Decision, FloatReason, IgnoreReason, SHELL_CLASSES, WindowFacts, classify,
+    };
     use crate::engine::Rect;
 
     const MONITOR: Rect = Rect::new(0, 0, 1920, 1080);
@@ -205,9 +220,67 @@ mod tests {
         Decision::Float(reason)
     }
 
+    /// Classifies in both contexts, checks they agree, and returns the decision. Only
+    /// maximized windows may differ between a scan and an event.
+    fn both(facts: &WindowFacts) -> Decision {
+        let scan = classify(facts, Context::Scan);
+        assert_eq!(scan, classify(facts, Context::Event), "contexts disagree");
+        scan
+    }
+
+    /// A maximized ordinary window: frame equals the work area.
+    fn maximized() -> WindowFacts {
+        WindowFacts {
+            maximized: true,
+            frame: Rect::new(0, 0, 1920, 1048),
+            ..app()
+        }
+    }
+
+    #[test]
+    fn window_maximized_while_running_floats() {
+        assert_eq!(
+            classify(&maximized(), Context::Event),
+            floated(FloatReason::Maximized)
+        );
+    }
+
+    #[test]
+    fn scan_adopts_windows_that_are_already_maximized() {
+        assert_eq!(classify(&maximized(), Context::Scan), Decision::Tile);
+    }
+
+    #[test]
+    fn adopted_maximized_window_still_follows_the_other_float_rules() {
+        let owned = WindowFacts {
+            owned: true,
+            ..maximized()
+        };
+        assert_eq!(classify(&owned, Context::Scan), floated(FloatReason::Owned));
+        let fixed = WindowFacts {
+            resizable: false,
+            ..maximized()
+        };
+        assert_eq!(
+            classify(&fixed, Context::Scan),
+            floated(FloatReason::NotResizable)
+        );
+    }
+
+    #[test]
+    fn adopted_maximized_window_is_not_mistaken_for_fullscreen() {
+        // With an auto-hiding taskbar, a captionless maximized window covers the monitor.
+        let facts = WindowFacts {
+            has_caption: false,
+            frame: MONITOR,
+            ..maximized()
+        };
+        assert_eq!(classify(&facts, Context::Scan), Decision::Tile);
+    }
+
     #[test]
     fn ordinary_app_windows_tile() {
-        assert_eq!(classify(&app()), Decision::Tile);
+        assert_eq!(both(&app()), Decision::Tile);
     }
 
     #[test]
@@ -224,7 +297,7 @@ mod tests {
         for (change, reason) in cases {
             let mut facts = app();
             change(&mut facts);
-            assert_eq!(classify(&facts), ignored(reason), "{reason:?}");
+            assert_eq!(both(&facts), ignored(reason), "{reason:?}");
         }
     }
 
@@ -235,21 +308,20 @@ mod tests {
                 class: (*class).into(),
                 ..app()
             };
-            assert_eq!(classify(&facts), ignored(IgnoreReason::Shell), "{class}");
+            assert_eq!(both(&facts), ignored(IgnoreReason::Shell), "{class}");
         }
     }
 
     #[test]
     fn float_rules() {
-        let cases: [(Change, FloatReason); 3] = [
+        let cases: [(Change, FloatReason); 2] = [
             (|f| f.owned = true, FloatReason::Owned),
-            (|f| f.maximized = true, FloatReason::Maximized),
             (|f| f.resizable = false, FloatReason::NotResizable),
         ];
         for (change, reason) in cases {
             let mut facts = app();
             change(&mut facts);
-            assert_eq!(classify(&facts), floated(reason), "{reason:?}");
+            assert_eq!(both(&facts), floated(reason), "{reason:?}");
         }
     }
 
@@ -260,7 +332,7 @@ mod tests {
             app_window: true,
             ..app()
         };
-        assert_eq!(classify(&facts), Decision::Tile);
+        assert_eq!(both(&facts), Decision::Tile);
     }
 
     #[test]
@@ -270,7 +342,7 @@ mod tests {
             frame: MONITOR,
             ..app()
         };
-        assert_eq!(classify(&facts), floated(FloatReason::Fullscreen));
+        assert_eq!(both(&facts), floated(FloatReason::Fullscreen));
     }
 
     #[test]
@@ -279,7 +351,7 @@ mod tests {
             frame: MONITOR,
             ..app()
         };
-        assert_eq!(classify(&facts), Decision::Tile);
+        assert_eq!(both(&facts), Decision::Tile);
     }
 
     #[test]
@@ -289,7 +361,7 @@ mod tests {
             has_caption: false,
             ..app()
         };
-        assert_eq!(classify(&facts), Decision::Tile);
+        assert_eq!(both(&facts), Decision::Tile);
     }
 
     #[test]
@@ -299,7 +371,7 @@ mod tests {
             owned: true,
             ..app()
         };
-        assert_eq!(classify(&facts), ignored(IgnoreReason::Cloaked));
+        assert_eq!(both(&facts), ignored(IgnoreReason::Cloaked));
     }
 
     #[test]
@@ -310,7 +382,7 @@ mod tests {
             resizable: false,
             ..app()
         };
-        assert_eq!(classify(&facts), floated(FloatReason::Owned));
+        assert_eq!(both(&facts), floated(FloatReason::Owned));
     }
 
     #[test]
