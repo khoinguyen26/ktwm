@@ -87,16 +87,17 @@ impl Runtime {
             return;
         }
         self.monitors = monitors();
-        // Each work area is the bar on top and the tiles below it.
+        // Each work area is a strip on top (a gap, then the bar) and the tiles below it.
+        let gap = self.model.params().gap.max(0);
         let mut areas = Vec::with_capacity(self.monitors.len());
-        let mut bars = Vec::with_capacity(self.monitors.len());
+        let mut strips = Vec::with_capacity(self.monitors.len());
         for m in &self.monitors {
-            let (bar, tiles) = split(m.work_area, height_for_dpi(m.dpi));
+            let (strip, tiles) = split(m.work_area, gap + height_for_dpi(m.dpi));
             areas.push((m.id, tiles));
-            bars.push((m.id, bar, m.dpi));
+            strips.push((m.id, strip, m.dpi));
         }
         self.model.set_monitors(&areas);
-        self.bars.sync(&bars);
+        self.bars.sync(&strips);
         // Learned again on the settle pass if they still hold (apps, zoom or DPI may change).
         self.model.forget_minimums();
         let seen: Vec<Seen> = scan(&self.monitors)
@@ -287,11 +288,10 @@ impl Runtime {
 
     /// Shows each monitor's shown and occupied workspaces on its bar.
     fn update_bars(&mut self) {
-        let inset = self.model.params().gap.max(0);
         for m in &self.monitors {
             if let Some(shown) = self.model.shown(m.id) {
                 let labels = labels(shown, &self.model.occupied(m.id));
-                self.bars.set_labels(m.id, &labels, inset);
+                self.bars.set_labels(m.id, &labels);
             }
         }
     }

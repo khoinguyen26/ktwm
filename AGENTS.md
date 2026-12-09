@@ -8,7 +8,7 @@ adapted to Win32 and kept deliberately small.
 ## Scope
 
 - Goal: tile the normal app windows on each monitor (master/stack up to three, two rows from four),
-  with nine workspaces per monitor shown on a thin display-only bar (`docs/design/bar.md`), driven
+  with nine workspaces per monitor shown on a small display-only bar (`docs/design/bar.md`), driven
   by hotkeys, and always give windows back on pause, quit, or after a crash. Nothing more until
   that is solid.
 - Out of scope for the MVP (do not add without discussing first): virtual-desktop integration, any

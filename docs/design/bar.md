@@ -30,13 +30,16 @@ bar can never outlive ktwm or show stale state.
 
 ### What it looks like
 
-One bar per monitor, across the top of the monitor's work area (the screen minus the taskbar),
-24 px tall at 100% scaling and scaled with the monitor's DPI.
+One small bar per monitor, centered at the top of the monitor's work area (the screen minus the
+taskbar), 24 px tall at 100% scaling and scaled with the monitor's DPI. It is only as wide as its
+labels and has rounded corners. Like a tile, it sits one gap from the top edge, and the tiles
+start one gap below it.
 
 ```text
 ┌──────────────────────────────────────────────────────────────┐
-│ [2]  4  7                                                    │  ← bar, 24 px
-├──────────────────────────────────────────────────────────────┤
+│                        ╭────────────╮                        │  ← gap, then the bar, 24 px
+│                        │ 2  [4]  7  │                        │
+│                        ╰────────────╯                        │
 │  ┌──────────────┐ ┌──────────┐                               │  ← gap, then tiles
 ```
 
@@ -46,8 +49,13 @@ One bar per monitor, across the top of the monitor's work area (the screen minus
 - The shown workspace is drawn as a filled block (light text on an accent background); the others
   as plain text. Empty workspaces that are not shown are left out, so the bar stays short.
 - At startup every window is on workspace 1, so the bar reads just `1` until windows are moved.
-- Labels start at the left edge of the tiles (one gap in from the work-area edge). Each label is a
-  cell as wide as the bar is tall, so numbers do not shift as the list changes.
+- Each label is a square cell as wide as the bar is tall, with 4 px (scaled) of padding at each
+  end, so the bar grows from the center as workspaces fill up. The shown workspace's block is
+  inset 3 px (scaled) in its cell.
+- Rounded corners come from Windows 11's DWM (`DWMWA_WINDOW_CORNER_PREFERENCE` set to
+  `DWMWCP_ROUND`, antialiased, with the DWM border turned off through `DWMWA_BORDER_COLOR`).
+  Windows 10 ignores both, and the corners stay square. A first version spanned the full width of
+  the work area; the centered pill replaced it after the first live test.
 - Fixed colours: a dark background and grey text, with the shown workspace in white on a blue
   accent. Font: Segoe UI semibold, 9 pt, scaled with DPI. No config file, so these are
   constants like the gap and the ratio.
@@ -61,13 +69,14 @@ Alternatives:
   No persistent UI and no layout change, but nothing to glance at later.
 - **All nine numbers**, empty ones dimmed: steadier, but wider and mostly empty.
 
-Chosen: a reserved bar showing the shown and occupied workspaces.
+Chosen: a small centered bar in a reserved strip, showing the shown and occupied workspaces.
 
 ### Space for the bar
 
-The engine tiles each monitor's work area minus the bar: the bar takes the top 24 px (scaled), and
-the tiles start one gap below it. Nothing tiled ever overlaps the bar, so the bar need not be
-topmost.
+The engine tiles each monitor's work area minus a strip at the top: one gap plus the bar's 24 px
+(scaled). The bar sits centered at the bottom of the strip, and the tiles start one gap below it.
+Nothing tiled ever overlaps the bar, so the bar need not be topmost. The strip's sides stay empty,
+showing the desktop.
 
 Not a Windows AppBar (`SHAppBarMessage`). An AppBar shrinks the system work area for every app,
 which would also make maximized windows stop under the bar, but:
@@ -114,17 +123,18 @@ intent wins, and the bar is only a display.
 - `--dry-run` shows the bar too, so the rects it prints are the ones a real run would apply.
 - `ktwm list` run beside a running ktwm lists each bar as `ignore (tool-window)`, executable
   `ktwm.exe`, class `ktwm-bar`.
-- No new dependencies. No new `windows` features expected (`Win32_Graphics_Gdi`,
-  `Win32_UI_HiDpi` and `Win32_UI_WindowsAndMessaging` are already enabled); to be confirmed
-  against the crate's docs while implementing.
+- No new dependencies and no new `windows` features: `Win32_Graphics_Gdi`,
+  `Win32_Graphics_Dwm`, `Win32_UI_HiDpi` and `Win32_UI_WindowsAndMessaging` were already
+  enabled.
 
 ## Code changes
 
 **Engine** (`src/engine/`, unit-tested):
 
-- `bar.rs` (new): `BAR_HEIGHT` (at 96 DPI); `split(work_area, height) -> (bar, tiles)`;
-  `labels(shown, occupied) -> Vec<Label>` (shown and occupied workspaces in order, the shown one
-  marked); `cells(bar, count, gap) -> Vec<Rect>` (where each label is drawn).
+- `bar.rs` (new): `BAR_HEIGHT` and `BAR_PADDING` (at 96 DPI); `split(work_area, height) ->
+  (strip, tiles)`; `labels(shown, occupied) -> Vec<Label>` (shown and occupied workspaces in
+  order, the shown one marked); `place(strip, count, height, padding) -> Bar` (the bar's rect,
+  centered, and each label's cell).
 - `model.rs`: `occupied(monitor) -> Vec<Workspace>`, counting tiled, parked and suspended windows.
   `set_monitors` keeps taking the area to tile; the runtime passes the area below the bar.
 
@@ -155,9 +165,10 @@ marked accepted.
 
 ## Testing
 
-- Engine unit tests: `split` (bar on top, tiles below, small work areas), `labels` (only shown,
-  shown among occupied, shown empty, suspended windows count, floating windows do not), `cells`
-  (positions and DPI-scaled sizes), and that `occupied` follows `show`, `send`, `remove`, and
+- Engine unit tests: `split` (strip on top, tiles below, small work areas), `labels` (only shown,
+  shown among occupied, shown empty, suspended windows count, floating windows do not), `place`
+  (centered, one gap from the top, grows from the center, labels that do not fit), DPI scaling,
+  and that `occupied` follows `show`, `send`, `remove`, and
   monitor unplugging.
 - Live, following the `live-window-test` skill with `--exit-after`: a bar on each monitor; labels
   update on `Alt+Shift+N` and `Ctrl+Alt+Shift+N` and when a window closes; tiles start below the
@@ -166,8 +177,8 @@ marked accepted.
 
 ## Decisions
 
-1. A thin bar across the top of each monitor's work area, reserved by ktwm's own layout, not a
-   Windows AppBar.
+1. A small bar with rounded corners centered at the top of each monitor's work area, in a strip
+   reserved by ktwm's own layout, not a Windows AppBar.
 2. It shows the shown workspace and those holding windows; empty ones are left out.
 3. Display only: clicks do nothing and never take focus.
 4. Inside the `ktwm` process, painted with GDI; no new dependencies.

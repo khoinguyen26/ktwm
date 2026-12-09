@@ -1,5 +1,5 @@
-//! The workspace bars: one ktwm-owned window per monitor across the top of its work area,
-//! listing the shown workspace and those that hold windows (`docs/design/bar.md`). The engine
+//! The workspace bars: one small ktwm-owned window per monitor, centered at the top of its work
+//! area with rounded corners, listing the shown workspace and those that hold windows (`docs/design/bar.md`). The engine
 //! decides what goes where (`engine::bar`); this module creates, moves and paints the windows.
 //!
 //! A bar is a `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE` popup: no taskbar button, not in `Alt+Tab`,
@@ -10,6 +10,10 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Graphics::Dwm::{
+    DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+    DwmSetWindowAttribute,
+};
 use windows::Win32::Graphics::Gdi::{
     BeginPaint, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateFontW, CreateSolidBrush,
     DEFAULT_CHARSET, DT_CENTER, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DeleteObject, DrawTextW,
@@ -26,16 +30,18 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::w;
 
 use super::{set_timer, timer};
-use crate::engine::bar::{cells, scale};
-use crate::engine::{Label, MonitorId, Rect, Size};
+use crate::engine::bar::{BAR_PADDING, height_for_dpi, place, scale};
+use crate::engine::{Label, MonitorId, Rect};
 
-/// Colours as `0x00BBGGRR`: a dark strip, grey numbers, the shown workspace white on blue.
+/// Colours as `0x00BBGGRR`: a dark bar, grey numbers, the shown workspace white on blue.
 const BACKGROUND: COLORREF = COLORREF(0x0020_2020);
 const TEXT: COLORREF = COLORREF(0x00A0_A0A0);
 const SHOWN_BACKGROUND: COLORREF = COLORREF(0x00B1_6300);
 const SHOWN_TEXT: COLORREF = COLORREF(0x00FF_FFFF);
 /// Label text height at 96 DPI (9 pt).
 const FONT_PX: i32 = 12;
+/// Space around the shown workspace's block inside its cell, at 96 DPI.
+const SHOWN_INSET: i32 = 3;
 
 /// What a bar draws: each label and its cell (relative to the bar), and the DPI for the font.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -55,8 +61,11 @@ thread_local! {
 
 struct Bar {
     hwnd: HWND,
-    rect: Rect,
+    /// The strip at the top of the work area that the bar is centered in.
+    strip: Rect,
     dpi: u32,
+    /// Where the window is now; it changes width with the number of labels.
+    rect: Rect,
     visible: bool,
 }
 
@@ -74,13 +83,18 @@ impl Bars {
         }
     }
 
-    /// Makes the bars match `wanted` (`(monitor, bar rect, DPI)`): creates missing ones,
-    /// destroys those of monitors that went away, and moves and shows the rest.
+    /// Makes the bars match `wanted` (`(monitor, strip, DPI)`): creates missing ones and
+    /// destroys those of monitors that went away. [`Bars::set_labels`] then sizes, places and
+    /// shows each one.
     pub fn sync(&mut self, wanted: &[(MonitorId, Rect, u32)]) {
         let gone: Vec<MonitorId> = self
             .bars
             .keys()
-            .filter(|id| !wanted.iter().any(|(w, ..)| w == *id))
+            .filter(|id| {
+                !wanted
+                    .iter()
+                    .any(|&(w, strip, _)| w == **id && strip.is_visible())
+            })
             .copied()
             .collect();
         for id in gone {
@@ -88,53 +102,42 @@ impl Bars {
                 destroy(bar.hwnd);
             }
         }
-        for &(id, rect, dpi) in wanted {
-            if !rect.is_visible() {
-                if let Some(bar) = self.bars.remove(&id) {
-                    destroy(bar.hwnd);
-                }
-                continue;
-            }
-            match self.bars.get_mut(&id) {
-                Some(bar) => {
-                    if bar.rect != rect || !bar.visible {
-                        position(bar.hwnd, rect);
-                    }
-                    if bar.dpi != dpi || bar.rect != rect {
-                        invalidate(bar.hwnd);
-                    }
-                    bar.rect = rect;
-                    bar.dpi = dpi;
-                    bar.visible = true;
-                }
-                None => {
-                    let Some(hwnd) = create() else {
-                        continue;
-                    };
-                    position(hwnd, rect);
-                    self.bars.insert(
-                        id,
-                        Bar {
-                            hwnd,
-                            rect,
-                            dpi,
-                            visible: true,
-                        },
-                    );
-                }
+        for &(id, strip, dpi) in wanted.iter().filter(|(_, strip, _)| strip.is_visible()) {
+            if let Some(bar) = self.bars.get_mut(&id) {
+                bar.strip = strip;
+                bar.dpi = dpi;
+            } else if let Some(hwnd) = create() {
+                let bar = Bar {
+                    hwnd,
+                    strip,
+                    dpi,
+                    rect: Rect::default(),
+                    visible: false,
+                };
+                self.bars.insert(id, bar);
             }
         }
     }
 
-    /// Shows `labels` on `monitor`'s bar, starting `inset` pixels from its left edge. Repaints
-    /// only when something changed.
-    pub fn set_labels(&mut self, monitor: MonitorId, labels: &[Label], inset: i32) {
-        let Some(bar) = self.bars.get(&monitor) else {
+    /// Shows `labels` on `monitor`'s bar: sizes it to fit them, centers it in its strip, shows
+    /// it, and repaints when anything changed.
+    pub fn set_labels(&mut self, monitor: MonitorId, labels: &[Label]) {
+        let Some(bar) = self.bars.get_mut(&monitor) else {
             return;
         };
-        let size = Size::new(bar.rect.w, bar.rect.h);
+        let height = height_for_dpi(bar.dpi);
+        let placed = place(bar.strip, labels.len(), height, scale(BAR_PADDING, bar.dpi));
+        if !placed.rect.is_visible() {
+            return;
+        }
+        if placed.rect != bar.rect || !bar.visible {
+            position(bar.hwnd, placed.rect);
+            bar.rect = placed.rect;
+            bar.visible = true;
+        }
         let content = Content {
-            cells: cells(size, labels.len(), inset)
+            cells: placed
+                .cells
                 .into_iter()
                 .zip(labels.iter().copied())
                 .collect(),
@@ -155,7 +158,7 @@ impl Bars {
         }
     }
 
-    /// Hides every bar (pause); the next [`Bars::sync`] shows them again.
+    /// Hides every bar (pause); the next [`Bars::set_labels`] shows it again.
     pub fn hide(&mut self) {
         for bar in self.bars.values_mut() {
             // SAFETY: ktwm's own window on this thread; the return value is the old visibility.
@@ -220,9 +223,36 @@ fn create() -> Option<HWND> {
             None,
         )
     };
-    created
+    let hwnd = created
         .map_err(|e| eprintln!("ktwm: could not create a bar: {}", e.message()))
-        .ok()
+        .ok()?;
+    round_corners(hwnd);
+    Some(hwnd)
+}
+
+/// Asks Windows 11 to round the bar's corners (antialiased, drawn by DWM) without a border.
+/// Older Windows refuses the attributes and the corners stay square.
+fn round_corners(hwnd: HWND) {
+    let corners = DWMWCP_ROUND;
+    let border = DWMWA_COLOR_NONE;
+    // SAFETY: each call reads one 4-byte value from a live local of the size passed.
+    let results = unsafe {
+        [
+            DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                (&raw const corners).cast(),
+                size_of_val(&corners) as u32,
+            ),
+            DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_BORDER_COLOR,
+                (&raw const border).cast(),
+                size_of_val(&border) as u32,
+            ),
+        ]
+    };
+    let _square_on_older_windows = results;
 }
 
 /// Moves a bar to `rect` and shows it without activating it or changing its Z-order.
@@ -331,7 +361,14 @@ fn draw(hdc: HDC, client: RECT, content: &Content) {
             bottom: cell.bottom(),
         };
         let color = if label.shown {
-            fill(hdc, r, SHOWN_BACKGROUND);
+            let inset = scale(SHOWN_INSET, content.dpi);
+            let block = RECT {
+                left: r.left + inset,
+                top: r.top + inset,
+                right: r.right - inset,
+                bottom: r.bottom - inset,
+            };
+            fill(hdc, block, SHOWN_BACKGROUND);
             SHOWN_TEXT
         } else {
             TEXT

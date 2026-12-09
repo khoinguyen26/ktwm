@@ -1,12 +1,19 @@
-//! The workspace bar: a strip across the top of each monitor's work area listing the shown
-//! workspace and every workspace that holds windows (`docs/controls.md` › Workspace bar). Pure
-//! arithmetic; `src/win32/bar.rs` creates and paints the windows.
+//! The workspace bar: a small rounded bar centered at the top of each monitor's work area,
+//! listing the shown workspace and every workspace that holds windows (`docs/controls.md` ›
+//! Workspace bar). Pure arithmetic; `src/win32/bar.rs` creates and paints the windows.
+//!
+//! The top of each work area is a **strip** kept free of tiles: one layout gap, then the bar.
+//! The bar is only as wide as its labels and sits centered at the bottom of the strip, so it is
+//! one gap from the top edge and one gap above the tiles, like a tile of its own.
 
-use super::geometry::{Rect, Size};
+use super::geometry::Rect;
 use super::workspace::Workspace;
 
 /// The bar's height at 100% scaling (96 DPI), in pixels.
 pub const BAR_HEIGHT: i32 = 24;
+
+/// Space between the bar's ends and its first and last label, at 96 DPI.
+pub const BAR_PADDING: i32 = 4;
 
 /// The DPI at which sizes are given: 100% scaling.
 const BASE_DPI: u32 = 96;
@@ -26,8 +33,8 @@ pub fn scale(px: i32, dpi: u32) -> i32 {
     i32::try_from(scaled).unwrap_or(i32::MAX)
 }
 
-/// Splits a monitor's work area into the bar (the top `height` pixels) and the area left to
-/// tile below it. The bar never takes more than the whole work area.
+/// Splits a monitor's work area into the strip kept for the bar (the top `height` pixels) and
+/// the area left to tile below it. The strip never takes more than the whole work area.
 #[must_use]
 pub fn split(work_area: Rect, height: i32) -> (Rect, Rect) {
     let height = height.clamp(0, work_area.h.max(0));
@@ -61,26 +68,38 @@ pub fn labels(shown: Workspace, occupied: &[Workspace]) -> Vec<Label> {
         .collect()
 }
 
-/// Where each of `count` labels goes inside a bar of `size`, relative to the bar's top-left
-/// corner: square cells as tall as the bar, side by side from `inset` pixels in (the layout gap,
-/// so the first label lines up with the tiles). Cells that would not fit entirely are left out.
+/// Where a monitor's bar goes and where its labels go inside it.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Bar {
+    /// The bar, in screen coordinates.
+    pub rect: Rect,
+    /// One square cell per label, relative to the bar's top-left corner.
+    pub cells: Vec<Rect>,
+}
+
+/// Places a bar `height` tall for `count` labels in `strip` (from [`split`]): square cells side
+/// by side between `padding` at each end, the whole bar centered horizontally at the bottom of
+/// the strip. Labels that do not fit in the strip's width are left out.
 #[must_use]
-pub fn cells(size: Size, count: usize, inset: i32) -> Vec<Rect> {
-    let side = size.h;
-    if side <= 0 {
-        return Vec::new();
+pub fn place(strip: Rect, count: usize, height: i32, padding: i32) -> Bar {
+    let side = height.clamp(0, strip.h.max(0));
+    let padding = padding.max(0);
+    let room = strip.w - 2 * padding;
+    let fit = if side > 0 && room > 0 { room / side } else { 0 };
+    let n = i32::try_from(count).unwrap_or(i32::MAX).min(fit);
+    let w = (n * side + 2 * padding).clamp(0, strip.w.max(0));
+    Bar {
+        rect: Rect::new(strip.x + (strip.w - w) / 2, strip.bottom() - side, w, side),
+        cells: (0..n)
+            .map(|i| Rect::new(padding + i * side, 0, side, side))
+            .collect(),
     }
-    (0..)
-        .map(|i| Rect::new(inset + i * side, 0, side, side))
-        .take(count)
-        .take_while(|cell| cell.x >= 0 && cell.right() <= size.w)
-        .collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{BAR_HEIGHT, Label, cells, height_for_dpi, labels, scale, split};
-    use crate::engine::{Rect, Size, Workspace};
+    use super::{BAR_HEIGHT, Bar, Label, height_for_dpi, labels, place, scale, split};
+    use crate::engine::{Rect, Workspace};
 
     fn ws(n: u8) -> Workspace {
         Workspace::from_number(n).unwrap_or_default()
@@ -98,17 +117,16 @@ mod tests {
     }
 
     #[test]
-    fn bar_takes_the_top_and_tiles_get_the_rest() {
+    fn strip_takes_the_top_and_tiles_get_the_rest() {
         let work = Rect::new(-1920, 100, 1920, 1032);
-        let (bar, tiles) = split(work, 24);
-        assert_eq!(bar, Rect::new(-1920, 100, 1920, 24));
-        assert_eq!(tiles, Rect::new(-1920, 124, 1920, 1008));
-        assert_eq!(bar.bottom(), tiles.y);
+        let (strip, tiles) = split(work, 32);
+        assert_eq!(strip, Rect::new(-1920, 100, 1920, 32));
+        assert_eq!(tiles, Rect::new(-1920, 132, 1920, 1000));
         assert_eq!(tiles.bottom(), work.bottom());
     }
 
     #[test]
-    fn bar_never_exceeds_the_work_area() {
+    fn strip_never_exceeds_the_work_area() {
         let work = Rect::new(0, 0, 800, 20);
         assert_eq!(split(work, 24), (work, Rect::new(0, 20, 800, 0)));
         assert_eq!(split(work, -5), (Rect::new(0, 0, 800, 0), work));
@@ -146,21 +164,44 @@ mod tests {
     }
 
     #[test]
-    fn cells_are_square_and_start_at_the_inset() {
-        let got = cells(Size::new(1920, 24), 3, 8);
+    fn bar_is_centered_one_gap_from_the_top_and_as_wide_as_its_labels() {
+        // Strip: an 8 px gap above a 24 px bar.
+        let strip = Rect::new(1920, 0, 1920, 32);
+        let bar = place(strip, 3, 24, 4);
+        assert_eq!(bar.rect, Rect::new(1920 + (1920 - 80) / 2, 8, 80, 24));
         assert_eq!(
-            got,
+            bar.cells,
             vec![
-                Rect::new(8, 0, 24, 24),
-                Rect::new(32, 0, 24, 24),
-                Rect::new(56, 0, 24, 24),
+                Rect::new(4, 0, 24, 24),
+                Rect::new(28, 0, 24, 24),
+                Rect::new(52, 0, 24, 24),
             ]
         );
+        assert_eq!(bar.rect.bottom(), strip.bottom());
+        let mid = |r: Rect| 2 * r.x + r.w;
+        assert!((mid(bar.rect) - mid(strip)).abs() <= 1);
     }
 
     #[test]
-    fn cells_that_do_not_fit_are_dropped() {
-        assert_eq!(cells(Size::new(60, 24), 9, 8).len(), 2);
-        assert!(cells(Size::new(1920, 0), 3, 8).is_empty());
+    fn bar_grows_from_the_center_as_labels_are_added() {
+        let strip = Rect::new(0, 0, 1000, 32);
+        let one = place(strip, 1, 24, 4).rect;
+        let two = place(strip, 2, 24, 4).rect;
+        assert_eq!((one.w, two.w), (32, 56));
+        assert!(two.x < one.x && two.right() > one.right());
+    }
+
+    #[test]
+    fn labels_that_do_not_fit_are_dropped() {
+        let bar = place(Rect::new(0, 0, 60, 32), 9, 24, 4);
+        assert_eq!(bar.cells.len(), 2);
+        assert!(bar.rect.w <= 60);
+        assert_eq!(
+            place(Rect::new(0, 0, 1920, 0), 3, 24, 4),
+            Bar {
+                rect: Rect::new(960 - 4, 0, 8, 0),
+                cells: Vec::new(),
+            }
+        );
     }
 }
