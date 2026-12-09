@@ -1,5 +1,5 @@
-//! The workspace bars: one small ktwm-owned window per monitor, centered at the top of its work
-//! area with rounded corners, listing the shown workspace and those that hold windows (`docs/design/bar.md`). The engine
+//! The workspace bars: one ktwm-owned window per monitor across the top of its work area, with
+//! rounded corners and a grey outline, listing the shown workspace and those that hold windows (`docs/design/bar.md`). The engine
 //! decides what goes where (`engine::bar`); this module creates, moves and paints the windows.
 //!
 //! A bar is a `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE` popup: no taskbar button, not in `Alt+Tab`,
@@ -67,7 +67,7 @@ struct Bar {
     /// The strip at the top of the work area that the bar is centered in.
     strip: Rect,
     dpi: u32,
-    /// Where the window is now; it changes width with the number of labels.
+    /// Where the window is now.
     rect: Rect,
     visible: bool,
 }
@@ -122,14 +122,15 @@ impl Bars {
         }
     }
 
-    /// Shows `labels` on `monitor`'s bar: sizes it to fit them, centers it in its strip, shows
-    /// it, and repaints when anything changed.
-    pub fn set_labels(&mut self, monitor: MonitorId, labels: &[Label]) {
+    /// Shows `labels` on `monitor`'s bar: places it across its strip `margin` pixels in from
+    /// each side, shows it, and repaints when anything changed.
+    pub fn set_labels(&mut self, monitor: MonitorId, labels: &[Label], margin: i32) {
         let Some(bar) = self.bars.get_mut(&monitor) else {
             return;
         };
         let height = height_for_dpi(bar.dpi);
-        let placed = place(bar.strip, labels.len(), height, scale(BAR_PADDING, bar.dpi));
+        let padding = scale(BAR_PADDING, bar.dpi);
+        let placed = place(bar.strip, labels.len(), height, padding, margin);
         if !placed.rect.is_visible() {
             return;
         }

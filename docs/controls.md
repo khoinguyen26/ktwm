@@ -90,22 +90,22 @@ While any window is parked, ktwm keeps a recovery file so a crash cannot strand 
 
 ## Workspace bar
 
-Each monitor has a small dark bar centered at the top of its work area, with rounded corners and a
-grey outline. It is 24 px tall at 100% scaling (scaled with the monitor's DPI) and only as wide as
-its numbers, so it grows from the center as workspaces fill up. Like a tile, it sits one gap
-(8 px) from the top edge, and tiled windows start one gap below it.
+Each monitor has a dark bar across the top of its work area, with rounded corners and a grey
+outline. It is 24 px tall at 100% scaling (scaled with the monitor's DPI). Like a tile, it sits
+one gap (8 px) in from the top and side edges, lined up with the tiles, and tiled windows start
+one gap below it. Its numbers start at its left end.
 
 ```text
-              ╭─────────────╮
-              │ 2  [4]  7   │
-              ╰─────────────╯
- ┌──────────────────┐ ┌──────────────────┐
+ ╭────────────────────────────────────────╮
+ │ 2 [4] 7                                │
+ ╰────────────────────────────────────────╯
+ ┌──────────────────┐ ┌───────────────────┐
 ```
 
 - It lists the workspace the monitor shows (white on a lighter grey block) and every other
-  workspace that holds windows (grey), in number order. A workspace holds windows when it has tiled or parked windows,
-  or a minimized or maximized one that will return to it; floating windows do not count. At
-  startup it reads just `1`.
+  workspace that holds windows (grey), in number order. A workspace holds windows when it has
+  tiled or parked windows, or a minimized or maximized one that will return to it; floating
+  windows do not count. At startup it reads just `1`.
 - Corners are rounded and outlined on Windows 11; Windows 10 draws them square, without the
   outline.
 - It is display only: clicking it does nothing and never takes focus. It has no taskbar button

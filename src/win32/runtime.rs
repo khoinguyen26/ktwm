@@ -288,10 +288,11 @@ impl Runtime {
 
     /// Shows each monitor's shown and occupied workspaces on its bar.
     fn update_bars(&mut self) {
+        let gap = self.model.params().gap.max(0);
         for m in &self.monitors {
             if let Some(shown) = self.model.shown(m.id) {
                 let labels = labels(shown, &self.model.occupied(m.id));
-                self.bars.set_labels(m.id, &labels);
+                self.bars.set_labels(m.id, &labels, gap);
             }
         }
     }
