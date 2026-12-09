@@ -7,8 +7,8 @@ adapted to Win32 and kept deliberately small.
 
 ## Scope
 
-- Goal: tile the normal app windows on each monitor in a master/stack layout, driven by hotkeys,
-  and always give windows back on pause or quit. Nothing more until that is solid.
+- Goal: tile the normal app windows on each monitor (master/stack up to three, two rows from four),
+  driven by hotkeys, and always give windows back on pause or quit. Nothing more until that is solid.
 - Out of scope for the MVP (do not add without discussing first): workspaces, virtual-desktop
   integration, a bar/UI, animations, a config file, per-app rules, mouse-drag reordering, a tray
   icon beyond quit/pause, auto-update.

@@ -2,7 +2,8 @@
 
 ktwm is a minimal, pre-MVP tiling window manager:
 
-- **One layout**: master/stack only. No BSP, columns, or monocle mode.
+- **Fixed layouts**: master/stack for 2–3 windows, two rows for 4 or more, chosen by the window
+  count. No BSP, columns, or monocle mode, and no way to pick a layout.
 - **No workspaces**: ktwm does not switch or move windows between workspaces, and ignores Windows
   virtual desktops (windows on other desktops are cloaked, so they are skipped until shown). There
   is no public API for moving windows between virtual desktops.

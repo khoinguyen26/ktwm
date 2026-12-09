@@ -45,8 +45,10 @@ executable, class, and reason, and refine the rule with a test in `src/engine/cl
   floats them. To tile them, run ktwm as administrator (your choice; not recommended for daily use).
 - **UWP / Store apps**: the managed window is the `ApplicationFrameWindow` owned by
   `ApplicationFrameHost.exe`, so `ktwm list` shows that executable, not the app's.
-- **Minimum sizes**: some apps refuse to shrink below a minimum. Their tile overflows; ktwm does not
-  fight it.
+- **Minimum sizes**: some apps refuse to shrink below a minimum (VS Code and Teams, for example).
+  ktwm notices on its settle pass, prints `will not shrink below WxH; making room`, and gives that
+  window the space it needs from the others in its column or row. Only when the minimums cannot all
+  fit on the monitor do tiles overlap; ktwm never fights the app.
 - **Invisible borders**: Windows 10/11 windows have an invisible resize border of about 7 px. ktwm
   tiles the visible frame (`DWMWA_EXTENDED_FRAME_BOUNDS`), so gaps look even.
 - **Mixed-DPI monitors**: moving a window between monitors with different scaling can make the app

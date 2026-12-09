@@ -1,7 +1,7 @@
 use super::{FloatToggle, Model, MonitorId, Placement, Seen, WindowId};
-use crate::engine::Rect;
 use crate::engine::classify::FloatReason;
-use crate::engine::layout::{LayoutParams, MasterRatio, master_stack};
+use crate::engine::layout::{self, LayoutParams, MasterRatio};
+use crate::engine::{Rect, Size};
 
 const M1: MonitorId = MonitorId(1);
 const M2: MonitorId = MonitorId(2);
@@ -296,8 +296,8 @@ fn layout_places_each_monitor_independently() {
     let mut model = three();
     model.add(w(4), M2);
     let params = model.params();
-    let left = master_stack(3, LEFT, params);
-    let right = master_stack(1, RIGHT, params);
+    let left = layout::tile(LEFT, params, &[Size::default(); 3]);
+    let right = layout::tile(RIGHT, params, &[Size::default(); 1]);
     assert_eq!(
         model.layout(),
         [
@@ -327,6 +327,46 @@ fn layout_follows_the_new_ratio() {
     let before = model.layout()[0].rect.w;
     model.grow_master();
     assert!(model.layout()[0].rect.w > before);
+}
+
+// minimum sizes
+
+#[test]
+fn learned_minimums_only_grow() {
+    let mut model = three();
+    assert!(model.learn_minimum(w(2), Size::new(0, 300)));
+    assert!(
+        !model.learn_minimum(w(2), Size::new(0, 250)),
+        "smaller adds nothing"
+    );
+    assert!(model.learn_minimum(w(2), Size::new(500, 0)));
+    assert_eq!(model.minimum(w(2)), Size::new(500, 300));
+}
+
+#[test]
+fn layout_honours_learned_minimums() {
+    let mut model = three();
+    let before = model.layout()[1].rect.h;
+    model.learn_minimum(w(2), Size::new(0, 700));
+    let after = model.layout();
+    assert!(before < 700);
+    assert_eq!(after[1].rect.h, 700);
+    assert!(!after[1].rect.overlaps(after[2].rect));
+}
+
+#[test]
+fn minimums_are_forgotten_with_the_window_or_its_monitor() {
+    let mut model = three();
+    model.learn_minimum(w(1), Size::new(0, 400));
+    model.learn_minimum(w(2), Size::new(0, 400));
+    model.learn_minimum(w(3), Size::new(0, 400));
+    model.remove(w(1));
+    model.move_to(w(2), M2);
+    assert_eq!(model.minimum(w(1)), Size::default());
+    assert_eq!(model.minimum(w(2)), Size::default());
+    assert_eq!(model.minimum(w(3)), Size::new(0, 400));
+    model.forget_minimums();
+    assert_eq!(model.minimum(w(3)), Size::default());
 }
 
 // monitors

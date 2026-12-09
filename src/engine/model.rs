@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use std::fmt;
 
 use super::classify::FloatReason;
-use super::geometry::Rect;
-use super::layout::{LayoutParams, master_stack};
+use super::geometry::{Rect, Size};
+use super::layout::{LayoutParams, tile};
 
 /// A top-level window: an `HWND`'s value. Only `src/win32/` converts between the two.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -75,6 +75,8 @@ pub struct Model {
     monitors: Vec<Monitor>,
     floating: HashMap<WindowId, FloatReason>,
     suspended: HashMap<WindowId, Slot>,
+    /// Minimum visible sizes learned from apps that refused to shrink to their tile.
+    minimums: HashMap<WindowId, Size>,
     params: LayoutParams,
 }
 
@@ -176,6 +178,7 @@ impl Model {
     pub fn remove(&mut self, window: WindowId) -> bool {
         self.floating.remove(&window);
         self.suspended.remove(&window);
+        self.minimums.remove(&window);
         self.take(window).is_some()
     }
 
@@ -191,7 +194,8 @@ impl Model {
         }
     }
 
-    /// Moves a tiled window to the end of another monitor's stack (it was dragged there).
+    /// Moves a tiled window to the end of another monitor's stack (it was dragged there). Its
+    /// learned minimum size is dropped: the other monitor may scale it differently.
     pub fn move_to(&mut self, window: WindowId, monitor: MonitorId) -> bool {
         if self.monitor_of(window) == Some(monitor)
             || !self.monitors.iter().any(|m| m.id == monitor)
@@ -199,7 +203,29 @@ impl Model {
         {
             return false;
         }
+        self.minimums.remove(&window);
         self.add(window, monitor)
+    }
+
+    /// Records that `window` will not shrink below `size` (zero components add nothing). Only
+    /// ever grows a known minimum. Returns whether it changed, and so the layout.
+    pub fn learn_minimum(&mut self, window: WindowId, size: Size) -> bool {
+        let known = self.minimums.entry(window).or_default();
+        let grown = Size::new(known.w.max(size.w), known.h.max(size.h));
+        let changed = grown != *known;
+        *known = grown;
+        changed
+    }
+
+    /// Forgets every learned minimum (on a full rescan); they are learned again as needed.
+    pub fn forget_minimums(&mut self) {
+        self.minimums.clear();
+    }
+
+    /// The minimum visible size learned for `window`, zero if none.
+    #[must_use]
+    pub fn minimum(&self, window: WindowId) -> Size {
+        self.minimums.get(&window).copied().unwrap_or_default()
     }
 
     /// Brings the model in line with a full scan that lists **every** top-level window (startup,
@@ -220,6 +246,7 @@ impl Model {
         }
         self.floating.retain(|w, _| alive.contains_key(w));
         self.suspended.retain(|w, _| alive.contains_key(w));
+        self.minimums.retain(|w, _| alive.contains_key(w));
 
         for s in seen {
             changed |= if !s.tileable {
@@ -260,7 +287,7 @@ impl Model {
         self.take(window).is_some()
     }
 
-    /// The window after `focused` on its monitor, wrapping. `None` when `focused` is not tiled
+    /// The window after `focused` on its monitor (reading order in the two-row layout), wrapping. `None` when `focused` is not tiled
     /// or is alone.
     #[must_use]
     pub fn focus_next(&self, focused: WindowId) -> Option<WindowId> {
@@ -274,8 +301,8 @@ impl Model {
         self.neighbor(focused, false)
     }
 
-    /// `Alt+Shift+Enter`: swaps `focused` with the master; the master swaps with the first stack
-    /// window.
+    /// `Alt+Shift+Enter`: swaps `focused` with the first window in layout order (the master, or
+    /// the top-left tile); that window swaps with the second.
     pub fn swap_with_master(&mut self, focused: WindowId) -> bool {
         let Some((m, i)) = self.locate(focused) else {
             return false;
@@ -296,13 +323,15 @@ impl Model {
         self.set_ratio(self.params.ratio.shrink())
     }
 
-    /// Where every tiled window goes, monitor by monitor, master first.
+    /// Where every tiled window goes, monitor by monitor, in layout order, honouring learned
+    /// minimum sizes where they fit.
     #[must_use]
     pub fn layout(&self) -> Vec<Placement> {
         self.monitors
             .iter()
             .flat_map(|m| {
-                master_stack(m.windows.len(), m.work_area, self.params)
+                let minimums: Vec<Size> = m.windows.iter().map(|&w| self.minimum(w)).collect();
+                tile(m.work_area, self.params, &minimums)
                     .into_iter()
                     .zip(&m.windows)
                     .map(|(rect, &window)| Placement { window, rect })

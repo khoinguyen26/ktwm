@@ -76,6 +76,12 @@ pub fn monitor_of_window(id: WindowId) -> MonitorId {
     monitor_of(hwnd(id))
 }
 
+/// A window's visible frame now.
+#[must_use]
+pub fn frame_of(id: WindowId) -> Rect {
+    frame(hwnd(id))
+}
+
 /// The executable that owns a window, such as `notepad.exe`.
 #[must_use]
 pub fn exe_of(id: WindowId) -> Option<String> {

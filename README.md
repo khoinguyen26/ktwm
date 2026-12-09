@@ -2,8 +2,9 @@
 
 A small tiling window manager for Windows 11, written in Rust.
 
-ktwm arranges the normal app windows on each monitor in a **master/stack** layout: one large window
-on the left, the rest stacked on the right. You drive it with `Alt+Shift` hotkeys. When you pause
+ktwm arranges the normal app windows on each monitor: up to three in a **master/stack** layout (one
+large window on the left, the rest stacked on the right), four or more in **two rows** (2+2, 2+3,
+3+3, ...). You drive it with `Alt+Shift` hotkeys. When you pause
 or quit, every window goes back where it was.
 
 > **Status: pre-MVP.** The docs describe the planned first version.
@@ -13,8 +14,8 @@ or quit, every window goes back where it was.
 | Keys | Action |
 | --- | --- |
 | `Alt+Shift+J` / `Alt+Shift+K` | Focus next / previous window |
-| `Alt+Shift+Enter` | Swap the focused window with the master |
-| `Alt+Shift+H` / `Alt+Shift+L` | Shrink / grow the master area |
+| `Alt+Shift+Enter` | Swap the focused window with the master (or top-left tile) |
+| `Alt+Shift+H` / `Alt+Shift+L` | Shrink / grow the master area (2–3 windows) |
 | `Alt+Shift+Space` | Float / tile the focused window |
 | `Alt+Shift+R` | Re-tile now |
 | `Alt+Shift+P` | Pause (restore windows) / resume |

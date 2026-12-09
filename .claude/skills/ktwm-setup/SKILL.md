@@ -5,7 +5,8 @@ description: Build, install, run at startup, use, troubleshoot, or uninstall the
 
 # ktwm setup
 
-ktwm is a small tiling window manager for Windows 11: a master/stack layout per monitor, driven by
+ktwm is a small tiling window manager for Windows 11: a master/stack layout per monitor (two rows
+from four windows), driven by
 `Alt+Shift` hotkeys, restoring every window on pause or quit. It is built from source and has no
 installer, config file, or state files.
 
@@ -36,8 +37,8 @@ Optionally copy it somewhere stable, such as `$env:LOCALAPPDATA\Programs\ktwm\kt
 | Keys | Action |
 | --- | --- |
 | `Alt+Shift+J` / `K` | Focus next / previous window |
-| `Alt+Shift+Enter` | Swap the focused window with the master |
-| `Alt+Shift+H` / `L` | Shrink / grow the master area |
+| `Alt+Shift+Enter` | Swap the focused window with the master (or top-left tile) |
+| `Alt+Shift+H` / `L` | Shrink / grow the master area (2–3 windows) |
 | `Alt+Shift+Space` | Float / tile the focused window |
 | `Alt+Shift+R` | Re-tile now |
 | `Alt+Shift+P` | Pause (restore windows) / resume |
@@ -69,8 +70,9 @@ Remove `ktwm.lnk` from that folder to stop it starting.
 - **Hotkeys do nothing**: another app registered the same `Alt+Shift+<key>` (ktwm printed it at
   startup), or ktwm is paused (`Alt+Shift+P`).
 - **Windows keep jumping around**: another window manager is running; quit it.
-- **Gaps or overlaps around one app**: some apps draw their own frame or enforce a minimum size;
-  report the executable and class from `ktwm list` (never the window title).
+- **Gaps or overlaps around one app**: some apps draw their own frame. Apps with a minimum size get
+  room for it (ktwm prints `will not shrink below`), unless the minimums cannot all fit on the
+  monitor. Report the executable and class from `ktwm list` (never the window title).
 
 ## Recover after a crash
 

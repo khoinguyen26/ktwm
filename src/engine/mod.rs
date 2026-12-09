@@ -10,6 +10,6 @@ pub mod model;
 
 pub use classify::{Context, Decision, FloatReason, IgnoreReason, WindowFacts, classify};
 pub use command::{BINDINGS, Command, Key};
-pub use geometry::{Rect, outer_for_visible};
-pub use layout::{LayoutParams, MasterRatio, master_stack};
+pub use geometry::{Rect, Size, outer_for_visible};
+pub use layout::{LayoutParams, MasterRatio, tile};
 pub use model::{FloatToggle, Model, MonitorId, Placement, Seen, WindowId};

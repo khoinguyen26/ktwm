@@ -1,6 +1,20 @@
 //! Screen rectangles in physical pixels (ktwm is per-monitor DPI aware, so every coordinate it
 //! reads or writes is physical).
 
+/// A width and height in pixels. As a minimum size, zero means no constraint.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub struct Size {
+    pub w: i32,
+    pub h: i32,
+}
+
+impl Size {
+    #[must_use]
+    pub const fn new(w: i32, h: i32) -> Self {
+        Self { w, h }
+    }
+}
+
 /// An axis-aligned rectangle: top-left corner plus size. Win32 `RECT`s (left/top/right/bottom) are
 /// converted at the `win32` boundary.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]

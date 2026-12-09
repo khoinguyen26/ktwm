@@ -8,10 +8,11 @@ use windows::Win32::Foundation::HWND;
 use super::hooks::Pending;
 use super::monitors::{Monitor, monitors};
 use super::place::{self, Placed};
-use super::window::{exe_of, inspect_window, is_alive, monitor_of_window, scan};
+use super::window::{exe_of, frame_of, inspect_window, is_alive, monitor_of_window, scan};
 use super::{set_timer, timer};
 use crate::engine::{
-    Command, Context, Decision, FloatToggle, LayoutParams, Model, Rect, Seen, WindowId, classify,
+    Command, Context, Decision, FloatToggle, LayoutParams, Model, Rect, Seen, Size, WindowId,
+    classify,
 };
 use crate::list::format_rect;
 
@@ -65,6 +66,8 @@ impl Runtime {
         self.monitors = monitors();
         let areas: Vec<_> = self.monitors.iter().map(|m| (m.id, m.work_area)).collect();
         self.model.set_monitors(&areas);
+        // Learned again on the settle pass if they still hold (apps, zoom or DPI may change).
+        self.model.forget_minimums();
         let seen: Vec<Seen> = scan(&self.monitors)
             .into_iter()
             .map(|s| Seen {
@@ -114,11 +117,42 @@ impl Runtime {
         }
     }
 
-    /// The settle pass: apply once more, without arming another settle.
+    /// The settle pass, once moved windows have had time to react: learn the minimum size of
+    /// apps that refused to shrink, and apply once more. Another settle follows only if a new
+    /// minimum changed the layout, and minimums only grow, so this ends.
     pub fn settle(&mut self) {
-        if !self.paused {
-            self.apply(false);
+        if self.paused {
+            return;
         }
+        let learned = !self.dry_run && self.learn_minimums();
+        self.apply(learned);
+    }
+
+    /// A window that landed at its tile's position but is bigger than the tile refused to shrink:
+    /// remember the size it kept. Returns whether anything new was learned.
+    fn learn_minimums(&mut self) -> bool {
+        const SLACK: i32 = 1;
+        let mut learned = false;
+        for p in self.model.layout() {
+            let actual = frame_of(p.window);
+            let in_place =
+                (actual.x - p.rect.x).abs() <= SLACK && (actual.y - p.rect.y).abs() <= SLACK;
+            if !in_place {
+                continue; // Not moved yet, or moved by the user: nothing to learn.
+            }
+            let kept = |actual: i32, wanted: i32| if actual > wanted + SLACK { actual } else { 0 };
+            let minimum = Size::new(kept(actual.w, p.rect.w), kept(actual.h, p.rect.h));
+            if minimum != Size::default() && self.model.learn_minimum(p.window, minimum) {
+                let exe = exe_of(p.window).unwrap_or_else(|| "?".into());
+                let size = self.model.minimum(p.window);
+                eprintln!(
+                    "ktwm: {} ({exe}) will not shrink below {}x{}; making room",
+                    p.window, size.w, size.h
+                );
+                learned = true;
+            }
+        }
+        learned
     }
 
     /// Applies the layout. With `settle`, a second pass follows shortly if anything moved.
