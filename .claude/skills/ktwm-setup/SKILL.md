@@ -1,0 +1,85 @@
+---
+name: ktwm-setup
+description: Build, install, run at startup, use, troubleshoot, or uninstall the ktwm tiling window manager for Windows 11. Use when a user asks to set up ktwm, start it with Windows, switch to it from komorebi/GlazeWM/FancyZones, find out why a window is not tiled or a hotkey does nothing, get windows back after a crash, or remove ktwm.
+---
+
+# ktwm setup
+
+ktwm is a small tiling window manager for Windows 11: a master/stack layout per monitor, driven by
+`Alt+Shift` hotkeys, restoring every window on pause or quit. It is built from source and has no
+installer, config file, or state files.
+
+## Build
+
+Requires Rust (rustup) with the MSVC toolchain and Visual Studio Build Tools (C++ workload).
+
+```powershell
+cargo build --release
+# binary: target\release\ktwm.exe
+```
+
+Optionally copy it somewhere stable, such as `$env:LOCALAPPDATA\Programs\ktwm\ktwm.exe`.
+
+## First run
+
+1. Quit any other window manager first; two managers fight over the same windows:
+   - komorebi: `komorebic stop`
+   - GlazeWM: quit it from its tray icon
+   - PowerToys FancyZones: turn it off in PowerToys settings
+2. Save unsaved work (ktwm moves every open app window).
+3. Run `ktwm.exe`. If a hotkey is already taken by another app, ktwm says which one. If the quit
+   hotkey is taken, it exits without moving anything.
+
+## Controls
+
+| Keys | Action |
+| --- | --- |
+| `Alt+Shift+J` / `K` | Focus next / previous window |
+| `Alt+Shift+Enter` | Swap the focused window with the master |
+| `Alt+Shift+H` / `L` | Shrink / grow the master area |
+| `Alt+Shift+Space` | Float / tile the focused window |
+| `Alt+Shift+R` | Re-tile now |
+| `Alt+Shift+P` | Pause (restore windows) / resume |
+| `Alt+Shift+Q` | Quit (restore windows) |
+
+CLI: `ktwm list` (how each window is classified, read-only), `ktwm --dry-run` (print rects instead of
+moving), `ktwm --exit-after <secs>`.
+
+## Start with Windows
+
+Simplest: a shortcut in the Startup folder.
+
+```powershell
+$exe = "$env:LOCALAPPDATA\Programs\ktwm\ktwm.exe"
+$lnk = "$([Environment]::GetFolderPath('Startup'))\ktwm.lnk"
+$s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+$s.TargetPath = $exe; $s.WindowStyle = 7   # minimized console
+$s.Save()
+```
+
+Remove `ktwm.lnk` from that folder to stop it starting.
+
+## Troubleshoot
+
+- **A window is not tiled**: run `ktwm list` and find it by executable/class; the reason column says
+  why (owned dialog, not resizable, maximized, elevated, cloaked...). Elevated (admin) apps can only
+  be tiled if ktwm itself runs as administrator.
+- **A window should float**: press `Alt+Shift+Space` on it. There are no permanent rules yet.
+- **Hotkeys do nothing**: another app registered the same `Alt+Shift+<key>` (ktwm printed it at
+  startup), or ktwm is paused (`Alt+Shift+P`).
+- **Windows keep jumping around**: another window manager is running; quit it.
+- **Gaps or overlaps around one app**: some apps draw their own frame or enforce a minimum size;
+  report the executable and class from `ktwm list` (never the window title).
+
+## Recover after a crash
+
+ktwm never hides or minimizes windows, so a crash leaves them visible where they were tiled.
+Rearrange by hand, or move a window between monitors with `Win+Shift+Left/Right`. For a window
+off-screen: focus it with `Alt+Tab`, press `Alt+Space`, choose **Move**, press an arrow key, then
+move the mouse. There are no state files to clean up.
+
+## Uninstall
+
+1. `Alt+Shift+Q` and check that the windows are back.
+2. Delete `ktwm.lnk` from the Startup folder, if you created it.
+3. Delete `ktwm.exe`. Nothing else is installed.

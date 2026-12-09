@@ -1,0 +1,135 @@
+# ktwm Contributor Guide
+
+This file is the engineering contract for ktwm, a small tiling window manager for Windows 11 written
+in Rust. `README.md` and `docs/` describe user behavior; this file says how the code must be built.
+The structure follows [Spaceman](https://github.com/anomalyco/spaceman) (a macOS tiling WM in Rust),
+adapted to Win32 and kept deliberately small.
+
+## Scope
+
+- Goal: tile the normal app windows on each monitor in a master/stack layout, driven by hotkeys,
+  and always give windows back on pause or quit. Nothing more until that is solid.
+- Out of scope for the MVP (do not add without discussing first): workspaces, virtual-desktop
+  integration, a bar/UI, animations, a config file, per-app rules, mouse-drag reordering, a tray
+  icon beyond quit/pause, auto-update.
+- Status: pre-MVP. `docs/` describe the planned MVP; code must match them, and they must be updated
+  in the same change when the behavior differs.
+
+## Working Here
+
+- Run `scripts/check.ps1` before calling a change done, and say that you ran it.
+- Running ktwm moves the user's real windows. Follow the `live-window-test` skill
+  (`.claude/skills/live-window-test/SKILL.md`) before launching anything that applies window
+  positions; prefer unit tests, `ktwm list` and `ktwm --dry-run` first.
+- Win32 gotchas live in the `win32-windowing` skill (`.claude/skills/win32-windowing/SKILL.md`);
+  read it before touching `src/win32/`. Verify `windows` crate signatures against the pinned
+  version's docs, not memory.
+- Code shape: keep Rust files under 800 non-test lines (1,500 hard cap; `scripts/check.ps1`
+  enforces it). When a module grows a family (`x.rs` + 2 or more `x_*.rs`), move it into `x/`.
+
+## Architecture
+
+- One package: a library (`src/lib.rs`) and the `ktwm` binary (`src/main.rs`). Two layers:
+  - `src/engine/`: platform-free logic on plain data: the window model, layout
+    (`n windows + area + ratio + gap -> rects`), eligibility classification from a `WindowFacts`
+    struct, and the event-to-action state machine. No `windows` crate imports, no `unsafe`; fully
+    unit-tested and runnable on any target. (Not named `core`: that clashes with Rust's `core`
+    crate.)
+  - `src/win32/`: the only place that calls Win32. It gathers `WindowFacts`, translates WinEvents
+    and hotkeys into engine events, and applies the rects that the engine decides on. Every
+    `unsafe` block lives here, behind safe functions.
+- `main.rs` wires them: set DPI awareness, create the hidden top-level window, register hotkeys and
+  WinEvent hooks, run the message loop.
+- The engine identifies windows by a `WindowId` newtype, not `HWND`; only `src/win32/` converts
+  between them.
+
+## Thread And FFI Invariants
+
+- Single-threaded: the main thread owns the message loop, the WinEvent hooks
+  (`WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS`), the hotkeys, and all WM state. Hook
+  callbacks run on that thread through the message loop.
+- Callbacks only record: a WinEvent callback filters (top-level window, `OBJID_WINDOW`,
+  `CHILDID_SELF`) and queues an engine event, then returns. Re-tiling happens after coalescing (a short
+  `SetTimer` debounce), never inside the callback.
+- Never hold a `RefCell` borrow (or any lock) across a Win32 call: calls such as `SendMessage` pump
+  sent messages and can re-enter a callback.
+- Never block the message loop: no `thread::sleep`, no synchronous cross-process `SendMessage` to
+  other apps' windows. Move windows with `SetWindowPos(..., SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE |
+  SWP_NOZORDER)` so a hung app cannot freeze ktwm.
+- Other threads (the console Ctrl+C handler, a panic hook) never touch WM state; they post a message
+  to the main thread (`PostThreadMessageW`) and let it restore windows.
+- No DLL injection, no in-context hooks (`WINEVENT_INCONTEXT`), no global `SetWindowsHookEx` hooks
+  except a future `WH_KEYBOARD_LL` that has been discussed first, no undocumented COM interfaces
+  (such as `IVirtualDesktopManagerInternal`) without a design discussion.
+- Crate-wide `unsafe_code = "deny"`; `src/win32/` opts in with `#[allow(unsafe_code)]`, and every
+  `unsafe` block carries a `// SAFETY:` comment (`clippy::undocumented_unsafe_blocks = "deny"`).
+
+## Window Safety Invariants
+
+- Restore on exit: record each window's `WINDOWPLACEMENT` when ktwm first manages it. Pause, quit
+  (hotkey, Ctrl+C, console close, `WM_ENDSESSION`), and panic all restore every managed window to
+  its recorded placement before exiting.
+- Never hide (`SW_HIDE`), cloak, minimize, or move a window off-screen in the MVP. A later feature
+  that does (such as workspaces) must first persist a recovery file of original placements and add
+  recovery tests and docs. Until then, a crash leaves windows visible and usable where they were
+  tiled.
+- Never tile what we cannot safely control: skip cloaked, tool, no-activate, and owned (dialog)
+  windows, our own process, the shell (`Progman`, `WorkerW`, `Shell_TrayWnd`,
+  `Shell_SecondaryTrayWnd`), and windows we fail to move (elevated windows under UIPI). Unsure means
+  float, never force.
+- User intent wins: a window the user maximizes, minimizes, or makes full-screen leaves the layout
+  until it is restored; ktwm never fights it.
+- The quit hotkey must register. If it cannot, ktwm reports the conflict and exits without moving
+  any window; other failed hotkeys are reported but do not stop tiling.
+- Ignore our own writes: remember the rect last applied per window, so the resulting location events
+  do not trigger another re-tile.
+
+## Privacy And Security Invariants
+
+- Window titles are read only in memory (for example, to skip untitled helper windows). They never
+  go into logs, `ktwm list` output, `--dry-run` output, test fixtures, or bug reports; identify
+  windows by HWND, process executable name, and class name.
+- No network access, no telemetry, no persisted state in the MVP.
+- ktwm runs unelevated by default. Running as administrator to manage elevated windows is the
+  user's explicit choice and must be documented, not automatic.
+
+## Verification And Live-Test Safety
+
+- Prefer `engine` unit tests. Every layout or classification change gets a focused test.
+- Before any live run: no other window manager (komorebi, GlazeWM, PowerToys FancyZones) is
+  running, the user has agreed to their windows being rearranged, and only disposable windows are
+  open, or the user has confirmed there is no unsaved work.
+- Live runs use `--exit-after <secs>` so ktwm quits and restores on its own; check positions before
+  and after (`ktwm list --rects`) to prove restoration.
+
+## Rust Conventions
+
+- Edition 2024; toolchain pinned in `rust-toolchain.toml`.
+- `Cargo.toml` carries:
+
+  ```toml
+  [lints.rust]
+  unsafe_code = "deny"
+  unsafe_op_in_unsafe_fn = "deny"
+  unused_must_use = "deny"
+
+  [lints.clippy]
+  undocumented_unsafe_blocks = "deny"
+  dbg_macro = "deny"
+  unwrap_used = "warn"
+  expect_used = "warn"
+  todo = "warn"
+  let_underscore_must_use = "deny"
+  ```
+
+- Errors: return `windows::core::Result` or a small error enum from `src/win32/`; log and skip a
+  single bad window rather than aborting the loop.
+- Dependencies: `windows` (official Microsoft crate) is the only required one. Ask before adding
+  others; keep the `windows` feature list minimal.
+
+## Documentation Rules
+
+- Update `README.md` and `docs/` in the same change whenever hotkeys, CLI flags, window
+  eligibility, recovery behavior, privacy output, or compatibility change. Check every key and
+  command against the source.
+- Add `docs/configuration.md` only when a config file actually exists.

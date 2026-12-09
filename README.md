@@ -1,0 +1,43 @@
+# ktwm
+
+A small tiling window manager for Windows 11, written in Rust.
+
+ktwm arranges the normal app windows on each monitor in a **master/stack** layout: one large window
+on the left, the rest stacked on the right. You drive it with `Alt+Shift` hotkeys. When you pause
+or quit, every window goes back where it was.
+
+> **Status: pre-MVP.** The docs describe the planned first version.
+
+## Controls
+
+| Keys | Action |
+| --- | --- |
+| `Alt+Shift+J` / `Alt+Shift+K` | Focus next / previous window |
+| `Alt+Shift+Enter` | Swap the focused window with the master |
+| `Alt+Shift+H` / `Alt+Shift+L` | Shrink / grow the master area |
+| `Alt+Shift+Space` | Float / tile the focused window |
+| `Alt+Shift+R` | Re-tile now |
+| `Alt+Shift+P` | Pause (restore windows) / resume |
+| `Alt+Shift+Q` | Quit (restore windows) |
+
+See [docs/controls.md](docs/controls.md) for the CLI.
+
+## Build and run
+
+```powershell
+cargo build --release
+.\target\release\ktwm.exe
+```
+
+Before running it, quit any other window manager (komorebi, GlazeWM, PowerToys FancyZones).
+
+## Docs
+
+- [Controls](docs/controls.md): hotkeys and CLI
+- [Compatibility](docs/compatibility.md): which windows are tiled, floated, or ignored
+- [Recovery](docs/recovery.md): getting windows back after a crash
+- [Known limitations](docs/limitations.md)
+- [Security and privacy](docs/security-and-privacy.md)
+- [Development](docs/development.md)
+
+Contributors and agents: read [AGENTS.md](AGENTS.md) first.
