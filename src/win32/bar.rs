@@ -11,7 +11,8 @@ use std::collections::HashMap;
 
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
-    DWMWA_BORDER_COLOR, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute,
+    DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
+    DwmSetWindowAttribute,
 };
 use windows::Win32::Graphics::Gdi::{
     BeginPaint, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateFontW, CreateSolidBrush,
@@ -29,13 +30,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::w;
 
 use super::{set_timer, timer};
-use crate::engine::bar::{BAR_PADDING, height_for_dpi, place, scale};
+use crate::engine::bar::{place, scale};
 use crate::engine::{Label, MonitorId, Rect};
 
-/// Colours as `0x00BBGGRR`: a dark bar with a grey outline, grey numbers, and the shown
-/// workspace white on a lighter grey block.
+/// Colours as `0x00BBGGRR`: a dark bar with a grey line along its bottom, grey numbers, and the
+/// shown workspace white on a lighter grey block.
 const BACKGROUND: COLORREF = COLORREF(0x0020_2020);
-const OUTLINE: COLORREF = COLORREF(0x0050_5050);
+const BOTTOM_LINE: COLORREF = COLORREF(0x0050_5050);
 const TEXT: COLORREF = COLORREF(0x00A0_A0A0);
 const SHOWN_BACKGROUND: COLORREF = COLORREF(0x0048_4848);
 const SHOWN_TEXT: COLORREF = COLORREF(0x00FF_FFFF);
@@ -64,7 +65,7 @@ thread_local! {
 
 struct Bar {
     hwnd: HWND,
-    /// The strip at the top of the work area that the bar is centered in.
+    /// Where the bar belongs: the top of the work area, edge to edge.
     strip: Rect,
     dpi: u32,
     /// Where the window is now.
@@ -122,15 +123,13 @@ impl Bars {
         }
     }
 
-    /// Shows `labels` on `monitor`'s bar: places it across its strip `margin` pixels in from
-    /// each side, shows it, and repaints when anything changed.
-    pub fn set_labels(&mut self, monitor: MonitorId, labels: &[Label], margin: i32) {
+    /// Shows `labels` on `monitor`'s bar, starting `inset` pixels from its left end; places and
+    /// shows the bar, and repaints when anything changed.
+    pub fn set_labels(&mut self, monitor: MonitorId, labels: &[Label], inset: i32) {
         let Some(bar) = self.bars.get_mut(&monitor) else {
             return;
         };
-        let height = height_for_dpi(bar.dpi);
-        let padding = scale(BAR_PADDING, bar.dpi);
-        let placed = place(bar.strip, labels.len(), height, padding, margin);
+        let placed = place(bar.strip, labels.len(), inset);
         if !placed.rect.is_visible() {
             return;
         }
@@ -230,15 +229,15 @@ fn create() -> Option<HWND> {
     let hwnd = created
         .map_err(|e| eprintln!("ktwm: could not create a bar: {}", e.message()))
         .ok()?;
-    round_corners(hwnd);
+    square_corners(hwnd);
     Some(hwnd)
 }
 
-/// Asks Windows 11 to round the bar's corners and outline it in grey (both antialiased, drawn
-/// by DWM). Older Windows refuses the attributes: square corners, no outline.
-fn round_corners(hwnd: HWND) {
-    let corners = DWMWCP_ROUND;
-    let border = OUTLINE.0;
+/// Keeps Windows 11 from rounding the bar's corners or drawing a border around it: the bar is a
+/// dock against the screen edges. Older Windows refuses the attributes and needs neither.
+fn square_corners(hwnd: HWND) {
+    let corners = DWMWCP_DONOTROUND;
+    let border = DWMWA_COLOR_NONE;
     // SAFETY: each call reads one 4-byte value from a live local of the size passed.
     let results = unsafe {
         [
@@ -256,7 +255,7 @@ fn round_corners(hwnd: HWND) {
             ),
         ]
     };
-    let _square_on_older_windows = results;
+    let _refused_by_older_windows = results;
 }
 
 /// Moves a bar to `rect` and shows it without activating it or changing its Z-order.
@@ -332,6 +331,11 @@ fn paint(hwnd: HWND) {
 
 fn draw(hdc: HDC, client: RECT, content: &Content) {
     fill(hdc, client, BACKGROUND);
+    let line = RECT {
+        top: client.bottom - 1,
+        ..client
+    };
+    fill(hdc, line, BOTTOM_LINE);
     // SAFETY: a font from constant parameters; deleted below after being deselected.
     let font = unsafe {
         CreateFontW(

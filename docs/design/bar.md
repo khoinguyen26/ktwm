@@ -30,17 +30,15 @@ bar can never outlive ktwm or show stale state.
 
 ### What it looks like
 
-One bar per monitor across the top of the monitor's work area (the screen minus the taskbar),
-24 px tall at 100% scaling and scaled with the monitor's DPI, with rounded corners. Like a tile,
-it sits one gap in from the top and side edges, lined up with the tiles, and the tiles start one
-gap below it.
+One bar per monitor docked across the top of the monitor's work area (the screen minus the
+taskbar), edge to edge, 24 px tall at 100% scaling and scaled with the monitor's DPI. The tiles
+start one gap below it.
 
 ```text
 ┌──────────────────────────────────────────────────────────────┐
-│ ╭──────────────────────────────────────────────────────────╮ │  ← gap, then the bar, 24 px
-│ │ 2 [4] 7                                                  │ │
-│ ╰──────────────────────────────────────────────────────────╯ │
-│ ┌──────────────┐ ┌──────────┐                                │  ← gap, then tiles
+│   2 [4] 7                                                    │  ← the bar, 24 px
+├──────────────────────────────────────────────────────────────┤  ← grey line
+│  ┌──────────────┐ ┌──────────┐                               │  ← gap, then tiles
 ```
 
 - It lists the **shown workspace and every workspace that holds windows**, in number order. A
@@ -49,17 +47,18 @@ gap below it.
 - The shown workspace is drawn as a filled block (white text on a lighter grey); the others as
   plain grey text. Empty workspaces that are not shown are left out.
 - At startup every window is on workspace 1, so the bar reads just `1` until windows are moved.
-- Each label is a square cell as wide as the bar is tall, side by side from 4 px (scaled) in
-  from the bar's left end, so numbers do not shift as the list changes. The shown workspace's
+- Each label is a square cell as wide as the bar is tall, side by side from one layout gap in
+  from the bar's left end (lined up with the tiles), so numbers do not shift as the list changes. The shown workspace's
   block is inset 3 px (scaled) in its cell, with small rounded corners (GDI `RoundRect`).
-- Rounded corners and a 1 px grey outline come from Windows 11's DWM
-  (`DWMWA_WINDOW_CORNER_PREFERENCE` set to `DWMWCP_ROUND`, and `DWMWA_BORDER_COLOR`), both
-  antialiased. The outline keeps the bar visible on a dark desktop; Windows offers no control over
-  a borderless popup's shadow. Windows 10 ignores both attributes: square corners, no outline.
-- History: the first version spanned the work area edge to edge; after the first live test it
-  became a pill centered and sized to its labels; the user then preferred the full width back,
-  keeping the pill's rounded corners, outline and colours, now floating one gap in like a tile.
-- Fixed colours: a dark background (`#202020`) with a grey outline (`#505050`), grey numbers
+- Square corners and no DWM border: against the screen edges, Windows 11's rounding
+  (`DWMWA_WINDOW_CORNER_PREFERENCE` set to `DWMWCP_DONOTROUND`, `DWMWA_BORDER_COLOR` set to
+  `DWMWA_COLOR_NONE`) would only show gaps. A 1 px grey line painted along the bottom separates
+  the bar from what is below and keeps it visible on a dark desktop.
+- History: the first version was edge to edge; after the first live test it became a pill
+  centered and sized to its labels, with rounded corners and a DWM outline; then a full-width
+  version floating one gap in like a tile; then edge to edge again as a dock, keeping the pill's
+  colours and current-workspace block.
+- Fixed colours: a dark background (`#202020`) with a grey bottom line (`#505050`), grey numbers
   (`#A0A0A0`), and the shown workspace in white on a lighter grey (`#484848`). An earlier blue
   block was replaced by the grey after the live test. Font: Segoe UI semibold, 9 pt, scaled with
   DPI. No config file, so these are constants like the gap and the ratio.
@@ -73,13 +72,13 @@ Alternatives:
   No persistent UI and no layout change, but nothing to glance at later.
 - **All nine numbers**, empty ones dimmed: steadier, but wider and mostly empty.
 
-Chosen: a full-width rounded bar in a reserved strip, showing the shown and occupied workspaces.
+Chosen: a bar docked edge to edge at the top, showing the shown and occupied workspaces.
 
 ### Space for the bar
 
-The engine tiles each monitor's work area minus a strip at the top: one gap plus the bar's 24 px
-(scaled). The bar sits at the bottom of the strip, one gap in from each side, and the tiles start
-one gap below it. Nothing tiled ever overlaps the bar, so the bar need not be topmost.
+The engine tiles each monitor's work area minus the bar's 24 px (scaled) at the top, and the
+tiles keep their usual gap below it. Nothing tiled ever overlaps the bar, so the bar need not be
+topmost.
 
 Not a Windows AppBar (`SHAppBarMessage`). An AppBar shrinks the system work area for every app,
 which would also make maximized windows stop under the bar, but:
@@ -134,10 +133,9 @@ intent wins, and the bar is only a display.
 
 **Engine** (`src/engine/`, unit-tested):
 
-- `bar.rs` (new): `BAR_HEIGHT` and `BAR_PADDING` (at 96 DPI); `split(work_area, height) ->
-  (strip, tiles)`; `labels(shown, occupied) -> Vec<Label>` (shown and occupied workspaces in
-  order, the shown one marked); `place(strip, count, height, padding, margin) -> Bar` (the bar's
-  rect, one gap in from each side, and each label's cell).
+- `bar.rs` (new): `BAR_HEIGHT` (at 96 DPI); `split(work_area, height) -> (bar, tiles)`;
+  `labels(shown, occupied) -> Vec<Label>` (shown and occupied workspaces in order, the shown one
+  marked); `place(rect, count, inset) -> Bar` (each label's cell, from one gap in).
 - `model.rs`: `occupied(monitor) -> Vec<Workspace>`, counting tiled, parked and suspended windows.
   `set_monitors` keeps taking the area to tile; the runtime passes the area below the bar.
 
@@ -168,9 +166,9 @@ marked accepted.
 
 ## Testing
 
-- Engine unit tests: `split` (strip on top, tiles below, small work areas), `labels` (only shown,
-  shown among occupied, shown empty, suspended windows count, floating windows do not), `place`
-  (one gap in from the edges, lined up with the tiles, fixed width, labels that do not fit), DPI
+- Engine unit tests: `split` (bar on top edge to edge, tiles below, small work areas), `labels`
+  (only shown, shown among occupied, shown empty, suspended windows count, floating windows do
+  not), `place` (labels from one gap in, lined up with the tiles, labels that do not fit), DPI
   scaling, and that `occupied` follows `show`, `send`, `remove`, and monitor unplugging.
 - Live, following the `live-window-test` skill with `--exit-after`: a bar on each monitor; labels
   update on `Alt+Shift+N` and `Ctrl+Alt+Shift+N` and when a window closes; tiles start below the
@@ -179,8 +177,8 @@ marked accepted.
 
 ## Decisions
 
-1. A bar with rounded corners across the top of each monitor's work area, one gap in like a tile,
-   in a strip reserved by ktwm's own layout, not a Windows AppBar.
+1. A bar docked edge to edge across the top of each monitor's work area, reserved by ktwm's own
+   layout, not a Windows AppBar.
 2. It shows the shown workspace and those holding windows; empty ones are left out.
 3. Display only: clicks do nothing and never take focus.
 4. Inside the `ktwm` process, painted with GDI; no new dependencies.

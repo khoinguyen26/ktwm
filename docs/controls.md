@@ -90,24 +90,22 @@ While any window is parked, ktwm keeps a recovery file so a crash cannot strand 
 
 ## Workspace bar
 
-Each monitor has a dark bar across the top of its work area, with rounded corners and a grey
-outline. It is 24 px tall at 100% scaling (scaled with the monitor's DPI). Like a tile, it sits
-one gap (8 px) in from the top and side edges, lined up with the tiles, and tiled windows start
-one gap below it. Its numbers start at its left end.
+Each monitor has a dark bar docked across the top of its work area, edge to edge, with a thin
+grey line along its bottom. It is 24 px tall at 100% scaling (scaled with the monitor's DPI).
+Tiled windows start one gap (8 px) below it, and its numbers start one gap in from the left,
+lined up with the tiles.
 
 ```text
- ╭────────────────────────────────────────╮
- │ 2 [4] 7                                │
- ╰────────────────────────────────────────╯
- ┌──────────────────┐ ┌───────────────────┐
+┌──────────────────────────────────────────┐
+│   2 [4] 7                                │
+├──────────────────────────────────────────┤
+│  ┌──────────────────┐ ┌─────────────────┐│
 ```
 
 - It lists the workspace the monitor shows (white on a lighter grey block) and every other
   workspace that holds windows (grey), in number order. A workspace holds windows when it has
   tiled or parked windows, or a minimized or maximized one that will return to it; floating
   windows do not count. At startup it reads just `1`.
-- Corners are rounded and outlined on Windows 11; Windows 10 draws them square, without the
-  outline.
 - It is display only: clicking it does nothing and never takes focus. It has no taskbar button
   and is not in `Alt+Tab`.
 - It is not always on top: a window you maximize, a full-screen app, or a floating window can

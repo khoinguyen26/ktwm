@@ -87,12 +87,11 @@ impl Runtime {
             return;
         }
         self.monitors = monitors();
-        // Each work area is a strip on top (a gap, then the bar) and the tiles below it.
-        let gap = self.model.params().gap.max(0);
+        // Each work area is the bar on top, edge to edge, and the tiles below it.
         let mut areas = Vec::with_capacity(self.monitors.len());
         let mut strips = Vec::with_capacity(self.monitors.len());
         for m in &self.monitors {
-            let (strip, tiles) = split(m.work_area, gap + height_for_dpi(m.dpi));
+            let (strip, tiles) = split(m.work_area, height_for_dpi(m.dpi));
             areas.push((m.id, tiles));
             strips.push((m.id, strip, m.dpi));
         }
