@@ -16,6 +16,10 @@ use crate::engine::{
 };
 use crate::list::format_rect;
 
+/// Settle passes after one layout change: enough for windows finishing an un-maximize
+/// animation, bounded so an app that keeps moving itself cannot loop ktwm.
+const SETTLE_PASSES: u8 = 4;
+
 /// What the message loop should do after a command.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Flow {
@@ -33,6 +37,8 @@ pub struct Runtime {
     dry_run: bool,
     /// `--dry-run`: the rect last printed per window, so only changes are printed.
     printed: HashMap<WindowId, Rect>,
+    /// Settle passes still allowed after the latest layout change.
+    settles_left: u8,
 }
 
 impl Runtime {
@@ -44,6 +50,7 @@ impl Runtime {
             paused: false,
             dry_run,
             printed: HashMap::new(),
+            settles_left: 0,
         }
     }
 
@@ -118,14 +125,19 @@ impl Runtime {
     }
 
     /// The settle pass, once moved windows have had time to react: learn the minimum size of
-    /// apps that refused to shrink, and apply once more. Another settle follows only if a new
-    /// minimum changed the layout, and minimums only grow, so this ends.
+    /// apps that refused to shrink, and apply once more. Windows still on their way (an
+    /// un-maximize animation, a slow app) are moved again and settled again, at most
+    /// [`SETTLE_PASSES`] times per layout change, so this always ends.
     pub fn settle(&mut self) {
         if self.paused {
             return;
         }
-        let learned = !self.dry_run && self.learn_minimums();
-        self.apply(learned);
+        if !self.dry_run {
+            // A new minimum changes the layout, so the windows move and another pass follows.
+            let _learned = self.learn_minimums();
+        }
+        self.settles_left = self.settles_left.saturating_sub(1);
+        self.apply_layout(self.settles_left > 0);
     }
 
     /// A window that landed at its tile's position but is bigger than the tile refused to shrink:
@@ -155,8 +167,17 @@ impl Runtime {
         learned
     }
 
-    /// Applies the layout. With `settle`, a second pass follows shortly if anything moved.
+    /// Applies the layout after a change. With `settle`, settle passes follow while anything
+    /// still moves.
     fn apply(&mut self, settle: bool) {
+        if settle {
+            self.settles_left = SETTLE_PASSES;
+        }
+        self.apply_layout(settle);
+    }
+
+    /// Applies the layout; with `settle`, arms a settle pass if anything moved.
+    fn apply_layout(&mut self, settle: bool) {
         let mut moved = false;
         let mut refused = false;
         for p in self.model.layout() {
@@ -188,7 +209,7 @@ impl Runtime {
         }
         if refused {
             // The refused windows left the layout; the rest take their space.
-            self.apply(settle);
+            self.apply_layout(settle);
         } else if moved && settle {
             set_timer(self.window, timer::SETTLE, timer::SETTLE_MS);
         }
