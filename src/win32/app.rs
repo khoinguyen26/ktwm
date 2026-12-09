@@ -71,8 +71,11 @@ pub fn run(options: RunOptions) -> Result<(), String> {
 
     message_loop();
 
-    let restored = place::restore_all();
-    eprintln!("ktwm: restored {restored} windows");
+    // Normally quit() already restored everything; this catches a loop that ended otherwise.
+    let late = place::restore_all();
+    if late > 0 {
+        eprintln!("ktwm: restored {late} windows");
+    }
     drop(hooks);
     hotkeys::unregister(window);
     RUNTIME.with(|r| r.borrow_mut().take());
@@ -217,7 +220,8 @@ fn repost(window: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) {
 
 /// Restores every window, then ends the message loop.
 fn quit() {
-    place::restore_all();
+    let restored = place::restore_all();
+    eprintln!("ktwm: restored {restored} windows");
     // SAFETY: posts WM_QUIT to this thread's queue.
     unsafe { PostQuitMessage(0) };
 }
