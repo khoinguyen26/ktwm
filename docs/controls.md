@@ -39,8 +39,9 @@ Each monitor's work area (the screen minus the taskbar) is tiled on its own:
 - Leftover pixels go to the first windows in each column or row, so the tiles always reach the edges
   exactly.
 - **Minimum sizes**: some apps will not shrink below a minimum size. A quarter of a second after
-  moving windows, ktwm checks for any that came out bigger than their tile, remembers that size,
-  and re-tiles so it fits: the window keeps its size and the other windows in its column or row
+  moving windows, ktwm checks for any that came out bigger than their tile and applies their size
+  again; a window still too big at the next check has a minimum. ktwm remembers that size and
+  re-tiles so it fits: the window keeps its size and the other windows in its column or row
   share what is left (in rows, a tall window makes its whole row taller). If the minimums cannot
   all fit on the monitor, ktwm splits evenly and lets those windows overlap. Remembered sizes are
   forgotten when the window closes or moves to another monitor, and on `Alt+Shift+R`.

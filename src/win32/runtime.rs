@@ -43,6 +43,10 @@ pub struct Runtime {
     last_focus: HashMap<(MonitorId, Workspace), WindowId>,
     /// Settle passes still allowed after the latest layout change.
     settles_left: u8,
+    /// Windows the last settle pass found in place but bigger than their tile. A window counts
+    /// as refusing to shrink only if the next pass, after ktwm re-applied its size, finds it
+    /// bigger again: apps coming back from parking or un-maximizing can be briefly oversized.
+    oversized: HashSet<WindowId>,
 }
 
 impl Runtime {
@@ -57,6 +61,7 @@ impl Runtime {
             printed_parked: HashSet::new(),
             last_focus: HashMap::new(),
             settles_left: 0,
+            oversized: HashSet::new(),
         }
     }
 
@@ -176,11 +181,13 @@ impl Runtime {
         self.apply_layout(self.settles_left > 0);
     }
 
-    /// A window that landed at its tile's position but is bigger than the tile refused to shrink:
-    /// remember the size it kept. Returns whether anything new was learned.
+    /// A window that landed at its tile's position but is bigger than the tile, on two settle
+    /// passes in a row, refused to shrink: remember the size it kept. Returns whether anything
+    /// new was learned.
     fn learn_minimums(&mut self) -> bool {
         const SLACK: i32 = 1;
         let mut learned = false;
+        let suspects = std::mem::take(&mut self.oversized);
         for p in self.model.layout() {
             let actual = frame_of(p.window);
             let in_place =
@@ -190,7 +197,15 @@ impl Runtime {
             }
             let kept = |actual: i32, wanted: i32| if actual > wanted + SLACK { actual } else { 0 };
             let minimum = Size::new(kept(actual.w, p.rect.w), kept(actual.h, p.rect.h));
-            if minimum != Size::default() && self.model.learn_minimum(p.window, minimum) {
+            if minimum == Size::default() {
+                continue;
+            }
+            if !suspects.contains(&p.window) {
+                // First sighting: the next pass re-applies the size and looks again.
+                self.oversized.insert(p.window);
+                continue;
+            }
+            if self.model.learn_minimum(p.window, minimum) {
                 let exe = exe_of(p.window).unwrap_or_else(|| "?".into());
                 let size = self.model.minimum(p.window);
                 eprintln!(
@@ -208,6 +223,7 @@ impl Runtime {
     fn apply(&mut self, settle: bool) {
         if settle {
             self.settles_left = SETTLE_PASSES;
+            self.oversized.clear();
         }
         self.apply_layout(settle);
     }
