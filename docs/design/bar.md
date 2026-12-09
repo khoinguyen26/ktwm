@@ -46,18 +46,20 @@ start one gap below it.
 - It lists the **shown workspace and every workspace that holds windows**, in number order. A
   workspace holds windows when it has a tiled or parked window, or a minimized or maximized one
   that will return to it. Floating windows belong to no workspace and do not count.
-- The shown workspace is drawn as a filled block (light text on an accent background); the others
-  as plain text. Empty workspaces that are not shown are left out, so the bar stays short.
+- The shown workspace is drawn as a filled block (white text on a lighter grey); the others as
+  plain grey text. Empty workspaces that are not shown are left out, so the bar stays short.
 - At startup every window is on workspace 1, so the bar reads just `1` until windows are moved.
 - Each label is a square cell as wide as the bar is tall, with 4 px (scaled) of padding at each
   end, so the bar grows from the center as workspaces fill up. The shown workspace's block is
-  inset 3 px (scaled) in its cell.
-- Rounded corners come from Windows 11's DWM (`DWMWA_WINDOW_CORNER_PREFERENCE` set to
-  `DWMWCP_ROUND`, antialiased, with the DWM border turned off through `DWMWA_BORDER_COLOR`).
-  Windows 10 ignores both, and the corners stay square. A first version spanned the full width of
+  inset 3 px (scaled) in its cell, with small rounded corners (GDI `RoundRect`).
+- Rounded corners and a 1 px grey outline come from Windows 11's DWM
+  (`DWMWA_WINDOW_CORNER_PREFERENCE` set to `DWMWCP_ROUND`, and `DWMWA_BORDER_COLOR`), both
+  antialiased. The outline keeps the bar visible on a dark desktop; Windows offers no control over
+  a borderless popup's shadow. Windows 10 ignores both attributes: square corners, no outline. A first version spanned the full width of
   the work area; the centered pill replaced it after the first live test.
-- Fixed colours: a dark background and grey text, with the shown workspace in white on a blue
-  accent. Font: Segoe UI semibold, 9 pt, scaled with DPI. No config file, so these are
+- Fixed colours: a dark background (`#202020`) with a grey outline (`#505050`), grey numbers
+  (`#A0A0A0`), and the shown workspace in white on a lighter grey (`#484848`). An earlier blue
+  block was replaced by the grey after the live test. Font: Segoe UI semibold, 9 pt, scaled with DPI. No config file, so these are
   constants like the gap and the ratio.
 - Numbers only: no titles, consistent with the privacy rules.
 

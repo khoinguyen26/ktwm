@@ -11,14 +11,13 @@ use std::collections::HashMap;
 
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
-    DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
-    DwmSetWindowAttribute,
+    DWMWA_BORDER_COLOR, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute,
 };
 use windows::Win32::Graphics::Gdi::{
     BeginPaint, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateFontW, CreateSolidBrush,
     DEFAULT_CHARSET, DT_CENTER, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DeleteObject, DrawTextW,
-    EndPaint, FW_SEMIBOLD, FillRect, HDC, HGDIOBJ, InvalidateRect, OUT_DEFAULT_PRECIS, PAINTSTRUCT,
-    SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
+    EndPaint, FW_SEMIBOLD, FillRect, GetStockObject, HDC, HGDIOBJ, InvalidateRect, NULL_PEN,
+    OUT_DEFAULT_PRECIS, PAINTSTRUCT, RoundRect, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -33,15 +32,19 @@ use super::{set_timer, timer};
 use crate::engine::bar::{BAR_PADDING, height_for_dpi, place, scale};
 use crate::engine::{Label, MonitorId, Rect};
 
-/// Colours as `0x00BBGGRR`: a dark bar, grey numbers, the shown workspace white on blue.
+/// Colours as `0x00BBGGRR`: a dark bar with a grey outline, grey numbers, and the shown
+/// workspace white on a lighter grey block.
 const BACKGROUND: COLORREF = COLORREF(0x0020_2020);
+const OUTLINE: COLORREF = COLORREF(0x0050_5050);
 const TEXT: COLORREF = COLORREF(0x00A0_A0A0);
-const SHOWN_BACKGROUND: COLORREF = COLORREF(0x00B1_6300);
+const SHOWN_BACKGROUND: COLORREF = COLORREF(0x0048_4848);
 const SHOWN_TEXT: COLORREF = COLORREF(0x00FF_FFFF);
 /// Label text height at 96 DPI (9 pt).
 const FONT_PX: i32 = 12;
 /// Space around the shown workspace's block inside its cell, at 96 DPI.
 const SHOWN_INSET: i32 = 3;
+/// Corner diameter of the shown workspace's block, at 96 DPI.
+const SHOWN_CORNER: i32 = 6;
 
 /// What a bar draws: each label and its cell (relative to the bar), and the DPI for the font.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -230,11 +233,11 @@ fn create() -> Option<HWND> {
     Some(hwnd)
 }
 
-/// Asks Windows 11 to round the bar's corners (antialiased, drawn by DWM) without a border.
-/// Older Windows refuses the attributes and the corners stay square.
+/// Asks Windows 11 to round the bar's corners and outline it in grey (both antialiased, drawn
+/// by DWM). Older Windows refuses the attributes: square corners, no outline.
 fn round_corners(hwnd: HWND) {
     let corners = DWMWCP_ROUND;
-    let border = DWMWA_COLOR_NONE;
+    let border = OUTLINE.0;
     // SAFETY: each call reads one 4-byte value from a live local of the size passed.
     let results = unsafe {
         [
@@ -368,7 +371,8 @@ fn draw(hdc: HDC, client: RECT, content: &Content) {
                 right: r.right - inset,
                 bottom: r.bottom - inset,
             };
-            fill(hdc, block, SHOWN_BACKGROUND);
+            let corner = scale(SHOWN_CORNER, content.dpi);
+            fill_rounded(hdc, block, corner, SHOWN_BACKGROUND);
             SHOWN_TEXT
         } else {
             TEXT
@@ -389,6 +393,30 @@ fn draw(hdc: HDC, client: RECT, content: &Content) {
     unsafe {
         SelectObject(hdc, previous);
         let _deleted = DeleteObject(HGDIOBJ::from(font));
+    }
+}
+
+/// Fills `r` with rounded corners `corner` pixels across, without an outline.
+fn fill_rounded(hdc: HDC, r: RECT, corner: i32, color: COLORREF) {
+    // SAFETY: a brush used once and deleted after the DC's own brush and pen are put back; the
+    // null pen is a stock object, which is never deleted.
+    unsafe {
+        let brush = CreateSolidBrush(color);
+        let old_brush = SelectObject(hdc, brush.into());
+        let old_pen = SelectObject(hdc, GetStockObject(NULL_PEN));
+        // With a null pen the interior stops 1 px short on the right and bottom: extend by 1.
+        let _drawn = RoundRect(
+            hdc,
+            r.left,
+            r.top,
+            r.right + 1,
+            r.bottom + 1,
+            corner,
+            corner,
+        );
+        SelectObject(hdc, old_pen);
+        SelectObject(hdc, old_brush);
+        let _deleted = DeleteObject(brush.into());
     }
 }
 
