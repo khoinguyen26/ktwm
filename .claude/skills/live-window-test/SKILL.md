@@ -64,9 +64,12 @@ Compare-Object (Get-Content $env:TEMP\ktwm-before.txt) (Get-Content $env:TEMP\kt
 ## 5. If something goes wrong
 
 - `Alt+Shift+Q` quits and restores.
-- Last resort: `Stop-Process -Name ktwm`. This skips restore, but ktwm never hides windows, so they
-  stay visible where they were tiled. Ask the user to rearrange them, or restore from
-  `ktwm-before.txt` by hand.
+- Last resort: `Stop-Process -Name ktwm`. This skips restore: tiled windows stay visible where they
+  were, and windows parked on hidden workspaces stay off-screen until `ktwm recover` runs. Run it,
+  then compare with `ktwm-before.txt` (`ktwm list` shows `off` as the monitor of anything still
+  off-screen).
+- When testing workspaces, check after the run that `%LOCALAPPDATA%\ktwm\parked.tsv` is gone; a
+  leftover file means a parked window was not restored.
 - Note what happened (event sequence, executable/class of the affected window) and turn it into an
   engine test before fixing.
 

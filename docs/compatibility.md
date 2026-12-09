@@ -49,6 +49,10 @@ executable, class, and reason, and refine the rule with a test in `src/engine/cl
   ktwm notices on its settle pass, prints `will not shrink below WxH; making room`, and gives that
   window the space it needs from the others in its column or row. Only when the minimums cannot all
   fit on the monitor do tiles overlap; ktwm never fights the app.
+- **Parked windows**: windows on hidden workspaces sit off-screen. Apps that redraw only while
+  visible (Chromium, Electron) pause drawing there, which is harmless. An app that moves itself
+  back on screen while parked is re-parked by the next re-tile. Elevated windows cannot be parked,
+  so they float like elsewhere.
 - **Invisible borders**: Windows 10/11 windows have an invisible resize border of about 7 px. ktwm
   tiles the visible frame (`DWMWA_EXTENDED_FRAME_BOUNDS`), so gaps look even.
 - **Mixed-DPI monitors**: moving a window between monitors with different scaling can make the app

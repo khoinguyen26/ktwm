@@ -1,7 +1,7 @@
 use super::{FloatToggle, Model, MonitorId, Placement, Seen, WindowId};
 use crate::engine::classify::FloatReason;
 use crate::engine::layout::{self, LayoutParams, MasterRatio};
-use crate::engine::{Rect, Size};
+use crate::engine::{Rect, Size, Workspace};
 
 const M1: MonitorId = MonitorId(1);
 const M2: MonitorId = MonitorId(2);
@@ -367,6 +367,151 @@ fn minimums_are_forgotten_with_the_window_or_its_monitor() {
     assert_eq!(model.minimum(w(3)), Size::new(0, 400));
     model.forget_minimums();
     assert_eq!(model.minimum(w(3)), Size::default());
+}
+
+// workspaces
+
+fn n(number: u8) -> Workspace {
+    Workspace::from_number(number).unwrap_or_default()
+}
+
+#[test]
+fn monitors_start_on_workspace_one() {
+    let model = three();
+    assert_eq!(model.shown(M1), Some(n(1)));
+    assert_eq!(model.shown(M2), Some(n(1)));
+    assert_eq!(model.workspace_of(w(2)), Some((M1, n(1))));
+    assert!(model.parked().is_empty());
+}
+
+#[test]
+fn showing_another_workspace_parks_the_shown_windows() {
+    let mut model = three();
+    assert!(model.show(M1, n(2)));
+    assert!(!model.show(M1, n(2)), "already shown");
+    assert!(model.tiled(M1).is_empty());
+    assert!(model.layout().is_empty());
+    assert_eq!(model.parked(), ws(&[1, 2, 3]));
+    assert!(model.is_parked(w(1)) && model.is_tiled(w(1)));
+    assert_eq!(model.monitor_of(w(1)), Some(M1));
+}
+
+#[test]
+fn new_windows_join_the_shown_workspace() {
+    let mut model = three();
+    model.show(M1, n(2));
+    model.add(w(4), M1);
+    assert_eq!(model.tiled(M1), ws(&[4]));
+    assert_eq!(model.workspace_of(w(4)), Some((M1, n(2))));
+    model.show(M1, n(1));
+    assert_eq!(model.tiled(M1), ws(&[1, 2, 3]));
+    assert_eq!(model.parked(), ws(&[4]));
+}
+
+#[test]
+fn send_moves_a_window_to_the_end_of_another_workspace() {
+    let mut model = three();
+    model.show(M1, n(3));
+    model.add(w(4), M1);
+    model.show(M1, n(1));
+    assert!(model.send(w(2), n(3)));
+    assert!(!model.send(w(2), n(3)), "already there");
+    assert!(!model.send(w(9), n(3)), "not tiled");
+    assert_eq!(model.tiled(M1), ws(&[1, 3]));
+    assert_eq!(model.parked(), ws(&[4, 2]));
+    assert!(model.send(w(2), n(1)));
+    assert_eq!(model.tiled(M1), ws(&[1, 3, 2]));
+}
+
+#[test]
+fn workspaces_are_per_monitor() {
+    let mut model = three();
+    model.add(w(5), M2);
+    model.show(M2, n(2));
+    assert_eq!(model.tiled(M1), ws(&[1, 2, 3]), "monitor 1 unchanged");
+    assert_eq!(model.parked(), ws(&[5]));
+    assert_eq!(model.shown(M1), Some(n(1)));
+}
+
+#[test]
+fn focus_and_swap_stay_within_the_workspace() {
+    let mut model = three();
+    model.send(w(3), n(2));
+    assert_eq!(
+        model.focus_next(w(2)),
+        Some(w(1)),
+        "3 is on another workspace"
+    );
+    assert_eq!(model.focus_next(w(3)), None, "alone on workspace 2");
+    assert!(!model.swap_with_master(w(3)));
+    assert!(model.swap_with_master(w(2)));
+    assert_eq!(model.tiled(M1), ws(&[2, 1]));
+}
+
+#[test]
+fn sync_keeps_parked_windows_on_their_workspace() {
+    let mut model = three();
+    model.add(w(5), M2);
+    model.send(w(2), n(2));
+    // Parked windows sit past the right edge, so the scan reports the nearest monitor, M2.
+    let scan = [tile(1, M1), tile(2, M2), tile(3, M1), tile(5, M2)];
+    assert!(!model.sync(&scan));
+    assert_eq!(model.workspace_of(w(2)), Some((M1, n(2))));
+    assert!(
+        model.sync(&[tile(1, M1), tile(3, M1), tile(5, M2)]),
+        "closed while parked"
+    );
+    assert_eq!(model.workspace_of(w(2)), None);
+}
+
+#[test]
+fn suspended_window_returns_to_its_workspace() {
+    let mut model = three();
+    model.send(w(2), n(2));
+    model.show(M1, n(2));
+    assert!(model.suspend(w(2)), "minimized");
+    assert_eq!(model.workspace_of(w(2)), Some((M1, n(2))));
+    model.show(M1, n(1));
+    assert!(model.add(w(2), M1), "restored while workspace 2 is hidden");
+    assert!(model.is_parked(w(2)));
+}
+
+#[test]
+fn floating_takes_a_window_out_of_its_workspace() {
+    let mut model = three();
+    model.send(w(2), n(2));
+    assert_eq!(model.toggle_float(w(2), M1), FloatToggle::Floated);
+    assert!(
+        model.parked().is_empty(),
+        "floating windows are never parked"
+    );
+    assert_eq!(model.toggle_float(w(2), M1), FloatToggle::Tiled);
+    assert_eq!(
+        model.tiled(M1),
+        ws(&[1, 3, 2]),
+        "tiles on the shown workspace"
+    );
+}
+
+#[test]
+fn unplugged_monitor_merges_into_the_same_workspaces() {
+    let mut model = three();
+    model.add(w(5), M2);
+    model.show(M2, n(2));
+    model.add(w(6), M2);
+    model.set_monitors(&[(M1, LEFT)]);
+    assert_eq!(model.tiled(M1), ws(&[1, 2, 3, 5]));
+    assert_eq!(model.parked(), ws(&[6]));
+    assert_eq!(model.workspace_of(w(6)), Some((M1, n(2))));
+}
+
+#[test]
+fn work_area_changes_keep_the_shown_workspace() {
+    let mut model = three();
+    model.show(M1, n(4));
+    model.set_monitors(&[(M1, RIGHT), (M2, LEFT)]);
+    assert_eq!(model.shown(M1), Some(n(4)));
+    assert_eq!(model.parked(), ws(&[1, 2, 3]));
 }
 
 // monitors

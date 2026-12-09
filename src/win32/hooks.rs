@@ -11,8 +11,8 @@ use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWi
 use windows::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE,
     EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_SHOW, EVENT_OBJECT_UNCLOAKED,
-    EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MOVESIZEEND, OBJID_WINDOW,
-    WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
+    EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART,
+    EVENT_SYSTEM_MOVESIZEEND, OBJID_WINDOW, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
 };
 
 use super::{set_timer, timer, window_id};
@@ -27,6 +27,9 @@ pub struct Pending {
     pub windows: HashMap<WindowId, bool>,
     /// The user finished dragging or resizing a window: snap tiles back.
     pub user_moved: bool,
+    /// Another window became the foreground window (a click, `Alt+Tab`, the taskbar): if it is
+    /// parked, its workspace is shown.
+    pub foreground: bool,
 }
 
 thread_local! {
@@ -53,6 +56,7 @@ impl Drop for Hooks {
 pub fn install(target: HWND) -> Result<Hooks, String> {
     TARGET.with(|t| t.set(target.0));
     let ranges = [
+        (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
         (EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MINIMIZEEND),
         (EVENT_OBJECT_DESTROY, EVENT_OBJECT_UNCLOAKED),
     ];
@@ -101,7 +105,7 @@ unsafe extern "system" fn on_event(
         return;
     }
     let significant = match event {
-        EVENT_OBJECT_LOCATIONCHANGE => false,
+        EVENT_SYSTEM_FOREGROUND | EVENT_OBJECT_LOCATIONCHANGE => false,
         EVENT_OBJECT_SHOW
         | EVENT_OBJECT_HIDE
         | EVENT_OBJECT_DESTROY
@@ -116,8 +120,12 @@ unsafe extern "system" fn on_event(
         let Ok(mut p) = p.try_borrow_mut() else {
             return false;
         };
-        *p.windows.entry(window_id(hwnd)).or_insert(false) |= significant;
-        p.user_moved |= event == EVENT_SYSTEM_MOVESIZEEND;
+        if event == EVENT_SYSTEM_FOREGROUND {
+            p.foreground = true;
+        } else {
+            *p.windows.entry(window_id(hwnd)).or_insert(false) |= significant;
+            p.user_moved |= event == EVENT_SYSTEM_MOVESIZEEND;
+        }
         true
     });
     let target = TARGET.with(Cell::get);

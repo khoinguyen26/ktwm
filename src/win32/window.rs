@@ -82,6 +82,15 @@ pub fn frame_of(id: WindowId) -> Rect {
     frame(hwnd(id))
 }
 
+/// What identifies a window besides its handle: process id, executable and class name. Never the
+/// title.
+#[must_use]
+pub fn identity(id: WindowId) -> (u32, Option<String>, String) {
+    let handle = hwnd(id);
+    let pid = process_id(handle);
+    (pid, exe_name(pid), class_name(handle))
+}
+
 /// The executable that owns a window, such as `notepad.exe`.
 #[must_use]
 pub fn exe_of(id: WindowId) -> Option<String> {

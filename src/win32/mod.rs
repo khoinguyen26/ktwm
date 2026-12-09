@@ -7,11 +7,13 @@ mod hooks;
 mod hotkeys;
 mod monitors;
 mod place;
+mod recovery;
 mod runtime;
 mod window;
 
 pub use app::run;
 pub use monitors::{Monitor, monitors};
+pub use recovery::{Recovered, is_running, recover};
 pub use window::{Scanned, scan};
 
 use std::ffi::c_void;

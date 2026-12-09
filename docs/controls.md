@@ -1,8 +1,9 @@
 # Controls
 
-All hotkeys use `Alt+Shift` and are registered with `RegisterHotKey` (with `MOD_NOREPEAT`). If
-another app already owns one, ktwm prints which one failed at startup. If `Alt+Shift+Q` (quit) cannot
-be registered, ktwm exits without moving any window.
+All hotkeys use `Alt+Shift` (moving a window to a workspace adds `Ctrl`) and are registered with
+`RegisterHotKey` (with `MOD_NOREPEAT`). If another app already owns one, ktwm prints which one
+failed at startup and that key does nothing; the others work. If `Alt+Shift+Q` (quit) cannot be
+registered, ktwm exits without moving any window.
 
 ## Hotkeys
 
@@ -17,6 +18,8 @@ be registered, ktwm exits without moving any window.
 | `Alt+Shift+R` | Re-scan windows and re-tile every monitor, un-maximizing and tiling maximized windows |
 | `Alt+Shift+P` | Pause: restore every window and stop tiling. Press again to resume |
 | `Alt+Shift+Q` | Quit: restore every window, then exit |
+| `Alt+Shift+1` … `Alt+Shift+9` | Show workspace 1–9 on the focused monitor ([Workspaces](#workspaces)) |
+| `Ctrl+Alt+Shift+1` … `Ctrl+Alt+Shift+9` | Move the focused tiled window to workspace 1–9 on its monitor; you stay on the current workspace |
 
 `Alt+Shift` on its own is Windows' default shortcut for switching keyboard layouts. ktwm only
 registers `Alt+Shift+<key>` combinations, so that shortcut keeps working.
@@ -44,13 +47,44 @@ Each monitor's work area (the screen minus the taskbar) is tiled on its own:
 
 Windows keep their order:
 
-- A new window joins the end of the layout on the monitor it opens on.
+- A new window joins the end of the layout on the monitor it opens on, in the workspace shown
+  there.
 - At startup, maximized windows are un-maximized and tiled.
 - A window you minimize or maximize while ktwm runs leaves the layout; restored, it returns to its
   old place.
 - A window dragged to another monitor joins the end of that monitor's layout.
 - When a window closes, the rest close the gap.
 - When a monitor is unplugged, its windows join the end of the primary monitor's layout.
+
+## Workspaces
+
+Each monitor has its own workspaces 1–9 and shows one of them. Workspaces are numbers, not things
+to create: at startup every window is on workspace 1, and the others are empty until you move
+windows there or open windows while one is shown.
+
+- `Alt+Shift+N` shows workspace N on the **focused monitor**: the monitor of the focused tiled
+  window, or, when the desktop or a floating window has focus, the monitor under the mouse
+  pointer. The other monitor does not change. ktwm focuses the window that had focus when you last
+  left workspace N, else its first window, else the desktop.
+- `Ctrl+Alt+Shift+N` moves the focused tiled window to the end of workspace N on the same monitor.
+  The rest of the current workspace closes the gap, and focus moves to one of its windows.
+- Windows on a hidden workspace are **parked**: moved, keeping their size, just past the right edge
+  of the monitors, so they are out of sight but still running. They keep their taskbar button and
+  appear in `Alt+Tab`.
+- Activating a parked window (clicking its taskbar button, `Alt+Tab`, or restoring it from the
+  taskbar) shows its workspace on its monitor.
+- Floating windows belong to no workspace and are never parked: a window you float with
+  `Alt+Shift+Space` stays visible on every workspace.
+- A window dragged to another monitor joins that monitor's shown workspace. When a monitor is
+  unplugged, each of its workspaces joins the same-numbered workspace of the primary monitor.
+- Pause and quit bring every window back on screen, parked ones included. Resume puts parked
+  windows back on their workspaces. Workspaces are not kept after quitting: the next start puts
+  every window on workspace 1.
+- ktwm prints `monitor M shows workspace N` when a monitor switches; there is no on-screen
+  indicator.
+
+While any window is parked, ktwm keeps a recovery file so a crash cannot strand it off-screen; see
+[Recovery](recovery.md).
 
 ## CLI
 
@@ -59,9 +93,10 @@ Windows keep their order:
 | `ktwm` | Start tiling |
 | `ktwm --dry-run` | Run normally, but print the rects it would apply instead of moving windows |
 | `ktwm --exit-after <secs>` | Quit (and restore) on its own after `secs` seconds; used by live tests |
-| `ktwm list` | Print the monitors, then every visible top-level window (topmost first) with its monitor and what startup would do with it: `tile`, `tile (unmaximize)`, `float (reason)`, or `ignore (reason)`. Read-only |
+| `ktwm list` | Print the monitors, then every visible top-level window (topmost first) with its monitor (`off` when it is on none, such as a parked window) and what startup would do with it: `tile`, `tile (unmaximize)`, `float (reason)`, or `ignore (reason)`. Read-only |
 | `ktwm list --rects` | Same, plus each window's visible frame as `x,y wxh` |
 | `ktwm list --all` | Also list hidden windows (usually hundreds) |
+| `ktwm recover` | After a crash: restore the windows listed in the recovery file, then move any other app window that is entirely off-screen onto the primary monitor. Refuses to run while ktwm is running ([Recovery](recovery.md)) |
 | `ktwm --help`, `ktwm --version` | Usage and version |
 
 `ktwm list` identifies windows by HWND, executable, and class name, never by title

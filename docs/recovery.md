@@ -1,13 +1,15 @@
 # Recovery
 
-ktwm never hides, minimizes, or moves windows off-screen. The worst a crash can do is leave windows
-where they were tiled: visible and usable.
+ktwm never hides, cloaks, or minimizes windows. The only windows it moves off-screen are those on
+hidden workspaces ("parked", [Workspaces](controls.md#workspaces)), and while any window is parked
+it keeps a recovery file so a crash cannot strand them.
 
 ## Normal Restore
 
 When ktwm first manages a window, it records the window's placement (position, size, and whether it
-was maximized) in memory, before un-maximizing it to tile it. These all restore every managed window
-to that placement, maximizing again the windows that were maximized:
+was maximized) in memory, before un-maximizing, tiling, or parking it. These all restore every
+managed window to that placement, parked windows included, maximizing again the windows that were
+maximized:
 
 - `Alt+Shift+P` (pause), and `Alt+Shift+Q` (quit)
 - `Ctrl+C` or closing the console window ktwm runs in
@@ -15,24 +17,41 @@ to that placement, maximizing again the windows that were maximized:
 - `--exit-after` expiring
 - a panic inside ktwm (it restores, then exits)
 
-Windows that closed in the meantime are skipped.
+Windows that closed in the meantime are skipped. Windows that are not responding are skipped too;
+if one of them was parked, it stays in the recovery file.
+
+## The Recovery File
+
+While at least one window is parked, ktwm keeps `%LOCALAPPDATA%\ktwm\parked.tsv`, one line per
+parked window: its HWND, process ID, executable name, class name, and the placement it had before
+ktwm first moved it. It never contains window titles. The file is written before a window is first
+parked, and deleted as soon as nothing is parked, so after a clean exit it does not exist.
 
 ## After a Crash or a Kill
 
-If ktwm was killed (Task Manager, `Stop-Process`) or crashed hard, it could not restore. Nothing is
-hidden, so:
+If ktwm was killed (Task Manager, `Stop-Process`) or crashed hard, it could not restore. Tiled
+windows stay where they were, visible and usable. Parked windows are still open, and still in the
+taskbar and `Alt+Tab`, but off-screen. To bring them back, either:
 
-- Move or resize windows as usual, or press `Win+Up` to maximize one.
+- run `ktwm recover`, or
+- start ktwm again: it finds the recovery file and brings those windows back before tiling.
+
+`ktwm recover` restores each window in the file to its original placement, provided it is still the
+same window (same HWND, process, executable, and class), and deletes the file. It then moves any
+other app window that is entirely off every monitor onto the primary monitor, which also covers a
+lost or damaged file. Minimized windows, and windows on other Windows virtual desktops, are left
+alone. It refuses to run while ktwm is running; quit ktwm instead, which restores everything.
+
+Without ktwm at hand:
+
 - To bring a window back from another monitor: focus it, then press `Win+Shift+Left` or
   `Win+Shift+Right`.
-- If a window is off-screen anyway (another app put it there): focus it with `Alt+Tab`, press
+- To bring back an off-screen window: focus it with `Alt+Tab` or its taskbar button, press
   `Alt+Space`, choose **Move**, press an arrow key once, then move the mouse to drag it back.
-
-ktwm keeps no state files, so there is nothing to clean up. Starting ktwm again re-tiles from the
-current positions.
 
 ## Uninstall
 
 1. Press `Alt+Shift+Q` and check that the windows are back.
 2. Remove any startup shortcut you created for ktwm.
-3. Delete `ktwm.exe`. ktwm installs no service, driver, or registry key.
+3. Delete `ktwm.exe`, and the `%LOCALAPPDATA%\ktwm` folder if it exists. ktwm installs no service,
+   driver, or registry key.

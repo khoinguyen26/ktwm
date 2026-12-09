@@ -1,9 +1,8 @@
 # Design: Workspaces
 
-**Status: proposal.** Nothing here is implemented. Items marked **Decide** need agreement before
-code is written; each has a recommendation. Once agreed, the user-facing parts move into
-`docs/controls.md`, `docs/recovery.md` and `docs/security-and-privacy.md`, and `AGENTS.md` drops
-workspaces from the out-of-scope list.
+**Status: accepted and implemented.** The user-facing behaviour is documented in
+`docs/controls.md` (Workspaces), `docs/recovery.md` and `docs/security-and-privacy.md`; this page
+keeps the reasoning. Where the two differ, those docs and the code win.
 
 ## Goal
 
@@ -27,7 +26,7 @@ without a design discussion. Parking uses only `SetWindowPos`, which ktwm alread
 
 ## Proposal
 
-### Workspaces per monitor (**Decide**)
+### Workspaces per monitor
 
 Each monitor has its own workspaces 1–9, one of them shown. Switching changes only the monitor
 that has the focused window; the other monitor stays as it is (a chat app on the second screen
@@ -41,10 +40,10 @@ Alternatives:
   Switching to 7 shows it on the second monitor wherever focus is. Needs a rule for 1 monitor and
   for 3 or more.
 
-Recommendation: per monitor. It is the smallest change to the model (a monitor's window list
+Chosen: per monitor. It is the smallest change to the model (a monitor's window list
 becomes nine lists and an index) and the easiest to explain.
 
-### Hotkeys (**Decide**)
+### Hotkeys
 
 | Keys | Action |
 |---|---|
@@ -56,8 +55,9 @@ the taskbar. `Ctrl+Alt` acts as `AltGr` on some keyboard layouts; with `Shift` a
 small, and a failed registration is reported like any other hotkey today. A digit hotkey that
 fails to register disables only that action.
 
-There is no workspace indicator. Switching prints `workspace N on monitor M` to the console, and
-`ktwm list` gains a `WS` column.
+There is no workspace indicator. Switching prints `monitor M shows workspace N` to the console.
+`ktwm list` runs as a separate process and cannot ask the running ktwm which workspace a window is
+on, so it shows `off` as the monitor of any window that is on no monitor.
 
 ### Hiding: park windows off-screen
 
@@ -166,11 +166,10 @@ This replaces the MVP rule "no persisted state". The file only exists while wind
   `Stop-Process` while windows are parked and check that `ktwm recover` brings every one back;
   `Alt+Tab` to a parked window; unplugging a monitor if one can be spared.
 
-## Open decisions
+## Decisions
 
-1. Workspaces per monitor, shared, or assigned (recommended: per monitor).
-2. Hotkeys: `Alt+Shift+1`…`9` to show, `Ctrl+Alt+Shift+1`…`9` to move (recommended).
-3. Hiding by parking off-screen (recommended) rather than the undocumented cloak.
+1. Workspaces are per monitor.
+2. `Alt+Shift+1`…`9` shows a workspace; `Ctrl+Alt+Shift+1`…`9` moves the focused window.
+3. Hidden workspaces' windows are parked off-screen; no undocumented cloaking.
 4. Nine workspaces per monitor.
-5. When a parked window is activated, show its workspace (recommended), or pull the window onto the
-   shown workspace.
+5. Activating a parked window shows its workspace.

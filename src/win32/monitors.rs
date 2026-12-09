@@ -1,10 +1,11 @@
 //! Display monitors and their work areas.
 
-use windows::Win32::Foundation::{LPARAM, RECT};
+use windows::Win32::Foundation::{LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{
-    EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
+    EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO,
+    MonitorFromPoint,
 };
-use windows::Win32::UI::WindowsAndMessaging::MONITORINFOF_PRIMARY;
+use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, MONITORINFOF_PRIMARY};
 use windows::core::BOOL;
 
 use super::rect;
@@ -19,6 +20,19 @@ pub struct Monitor {
     pub bounds: Rect,
     /// The screen minus the taskbar: the area to tile.
     pub work_area: Rect,
+}
+
+/// The monitor under the mouse pointer (the nearest one if the pointer cannot be read).
+#[must_use]
+pub fn monitor_at_cursor() -> MonitorId {
+    let mut point = POINT::default();
+    // SAFETY: writes one POINT into `point`; on failure it stays at the origin.
+    if unsafe { GetCursorPos(&raw mut point) }.is_err() {
+        eprintln!("ktwm: GetCursorPos failed");
+    }
+    // SAFETY: returns a handle only; DEFAULTTONEAREST always yields a monitor.
+    let monitor = unsafe { MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST) };
+    MonitorId(monitor.0 as isize)
 }
 
 /// Every attached monitor, primary first, then left to right and top to bottom.

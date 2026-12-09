@@ -20,7 +20,8 @@ pub struct Row {
     pub decision: Decision,
     /// Currently maximized: a `tile` decision then means ktwm will un-maximize it.
     pub maximized: bool,
-    /// 1-based index into the monitor list.
+    /// 1-based index into the monitor list; `None` when the window is entirely off every
+    /// monitor (shown as `off`), such as a window ktwm parked for a hidden workspace.
     pub monitor: Option<usize>,
     pub exe: Option<String>,
     pub class: String,
@@ -81,7 +82,7 @@ pub fn render(monitors: &[MonitorRow], rows: &[Row], options: Options) -> String
             let mut cells = vec![
                 r.window.to_string(),
                 decision_label(r),
-                r.monitor.map_or_else(|| "-".into(), |m| m.to_string()),
+                r.monitor.map_or_else(|| "off".into(), |m| m.to_string()),
                 r.exe.clone().unwrap_or_else(|| "?".into()),
                 r.class.clone(),
             ];
@@ -272,6 +273,19 @@ HWND        DECISION        MON  EXE          CLASS
             })
         );
         assert!(Options::parse(&["--bogus"]).is_err());
+    }
+
+    #[test]
+    fn off_screen_windows_show_off_for_their_monitor() {
+        let (monitors, mut rows) = sample();
+        rows[0].monitor = None;
+        let out = render(&monitors, &rows[..1], Options::default());
+        let line = out.lines().find(|l| l.starts_with("0x00000010"));
+        assert_eq!(
+            line.map(|l| l.split_whitespace().nth(2)),
+            Some(Some("off")),
+            "{out}"
+        );
     }
 
     #[test]

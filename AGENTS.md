@@ -8,9 +8,9 @@ adapted to Win32 and kept deliberately small.
 ## Scope
 
 - Goal: tile the normal app windows on each monitor (master/stack up to three, two rows from four),
-  driven by hotkeys, and always give windows back on pause or quit. Nothing more until that is solid.
-- Out of scope for the MVP (do not add without discussing first): workspaces, virtual-desktop
-  integration, a bar/UI, animations, a config file, per-app rules, mouse-drag reordering, a tray
+  with nine workspaces per monitor, driven by hotkeys, and always give windows back on pause, quit,
+  or after a crash. Nothing more until that is solid.
+- Out of scope for the MVP (do not add without discussing first): virtual-desktop integration, a bar/UI, animations, a config file, per-app rules, mouse-drag reordering, a tray
   icon beyond quit/pause, auto-update.
 - Status: pre-MVP. `docs/` describe the planned MVP; code must match them, and they must be updated
   in the same change when the behavior differs.
@@ -69,10 +69,13 @@ adapted to Win32 and kept deliberately small.
 - Restore on exit: record each window's `WINDOWPLACEMENT` when ktwm first manages it. Pause, quit
   (hotkey, Ctrl+C, console close, `WM_ENDSESSION`), and panic all restore every managed window to
   its recorded placement before exiting.
-- Never hide (`SW_HIDE`), cloak, minimize, or move a window off-screen in the MVP. A later feature
-  that does (such as workspaces) must first persist a recovery file of original placements and add
-  recovery tests and docs. Until then, a crash leaves windows visible and usable where they were
-  tiled.
+- Never hide (`SW_HIDE`), cloak, or minimize a window. The only off-screen move is parking a
+  hidden workspace's window (`src/win32/place.rs`), and it must write the recovery file
+  (`%LOCALAPPDATA%\ktwm\parked.tsv`, `docs/recovery.md`) before the window moves; unparking and
+  restoring update it. `ktwm recover` and the next startup bring parked windows back after a crash,
+  so recovery-file changes need tests and docs.
+- Parked windows are moved only by ktwm: location events for them never re-tile or reassign them,
+  and a full scan keeps them on their workspace wherever it sees them.
 - Never tile what we cannot safely control: skip cloaked, tool, no-activate, and owned (dialog)
   windows, our own process, the shell (`Progman`, `WorkerW`, `Shell_TrayWnd`,
   `Shell_SecondaryTrayWnd`), and windows we fail to move (elevated windows under UIPI). Unsure means
@@ -92,7 +95,8 @@ adapted to Win32 and kept deliberately small.
 - Window titles are read only in memory (for example, to skip untitled helper windows). They never
   go into logs, `ktwm list` output, `--dry-run` output, test fixtures, or bug reports; identify
   windows by HWND, process executable name, and class name.
-- No network access, no telemetry, no persisted state in the MVP.
+- No network access, no telemetry. The only persisted state is the recovery file, which exists only
+  while windows are parked and never holds titles.
 - ktwm runs unelevated by default. Running as administrator to manage elevated windows is the
   user's explicit choice and must be documented, not automatic.
 

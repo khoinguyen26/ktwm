@@ -3,27 +3,28 @@
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    MOD_ALT, MOD_NOREPEAT, MOD_SHIFT, RegisterHotKey, UnregisterHotKey, VK_RETURN, VK_SPACE,
+    HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, RegisterHotKey,
+    UnregisterHotKey, VK_RETURN, VK_SPACE,
 };
 
-use crate::engine::{BINDINGS, Command, Key};
+use crate::engine::{BINDINGS, Binding, Command, Key, Modifiers};
 
 /// Registers every hotkey. Returns the ones that failed (usually taken by another app) with the
 /// reason; the others stay registered.
-pub fn register(window: HWND) -> Vec<(Key, Command, String)> {
+pub fn register(window: HWND) -> Vec<(Binding, String)> {
     let mut failed = Vec::new();
-    for (id, (key, command)) in (1..).zip(BINDINGS) {
+    for (id, binding) in (1..).zip(BINDINGS.iter()) {
         // SAFETY: plain values; WM_HOTKEY is posted to `window`.
         let result = unsafe {
             RegisterHotKey(
                 Some(window),
                 id,
-                MOD_ALT | MOD_SHIFT | MOD_NOREPEAT,
-                vk(key),
+                modifiers(binding.modifiers) | MOD_NOREPEAT,
+                vk(binding.key),
             )
         };
         if let Err(err) = result {
-            failed.push((key, command, err.message()));
+            failed.push((*binding, err.message()));
         }
     }
     failed
@@ -42,12 +43,21 @@ pub fn unregister(window: HWND) {
 pub fn command(id: usize) -> Option<Command> {
     id.checked_sub(1)
         .and_then(|i| BINDINGS.get(i))
-        .map(|&(_, command)| command)
+        .map(|binding| binding.command)
+}
+
+const fn modifiers(modifiers: Modifiers) -> HOT_KEY_MODIFIERS {
+    match modifiers {
+        Modifiers::AltShift => HOT_KEY_MODIFIERS(MOD_ALT.0 | MOD_SHIFT.0),
+        Modifiers::CtrlAltShift => HOT_KEY_MODIFIERS(MOD_CONTROL.0 | MOD_ALT.0 | MOD_SHIFT.0),
+    }
 }
 
 fn vk(key: Key) -> u32 {
     match key {
+        // Letters and main-row digits share their ASCII codes with their virtual-key codes.
         Key::Letter(c) => u32::from(c),
+        Key::Digit(d) => u32::from(b'0' + d),
         Key::Enter => u32::from(VK_RETURN.0),
         Key::Space => u32::from(VK_SPACE.0),
     }

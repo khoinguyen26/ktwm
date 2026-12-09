@@ -1,6 +1,10 @@
-//! Hotkey commands and their keys (`docs/controls.md` › Hotkeys). Every binding is `Alt+Shift+<key>`.
+//! Hotkey commands and their keys (`docs/controls.md` › Hotkeys). Every binding is
+//! `Alt+Shift+<key>`, except moving a window to a workspace: `Ctrl+Alt+Shift+<digit>`.
 
 use std::fmt;
+use std::sync::LazyLock;
+
+use super::workspace::Workspace;
 
 /// What a hotkey asks ktwm to do.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -14,67 +18,135 @@ pub enum Command {
     Retile,
     Pause,
     Quit,
+    /// Show this workspace on the focused monitor.
+    ShowWorkspace(Workspace),
+    /// Move the focused window to this workspace on its monitor.
+    SendToWorkspace(Workspace),
 }
 
-/// The key pressed together with `Alt+Shift`.
+/// The modifier keys held for a hotkey.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum Modifiers {
+    AltShift,
+    CtrlAltShift,
+}
+
+/// The key pressed together with the modifiers.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Key {
     /// An uppercase ASCII letter; its code is also its Windows virtual-key code.
     Letter(char),
+    /// A digit `1`–`9` on the main keyboard row.
+    Digit(u8),
     Enter,
     Space,
 }
 
-/// Every hotkey, in the order `docs/controls.md` lists them.
-pub const BINDINGS: [(Key, Command); 9] = [
-    (Key::Letter('J'), Command::FocusNext),
-    (Key::Letter('K'), Command::FocusPrev),
-    (Key::Enter, Command::SwapMaster),
-    (Key::Letter('H'), Command::ShrinkMaster),
-    (Key::Letter('L'), Command::GrowMaster),
-    (Key::Space, Command::ToggleFloat),
-    (Key::Letter('R'), Command::Retile),
-    (Key::Letter('P'), Command::Pause),
-    (Key::Letter('Q'), Command::Quit),
-];
+/// One hotkey.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct Binding {
+    pub modifiers: Modifiers,
+    pub key: Key,
+    pub command: Command,
+}
 
-/// `Alt+Shift+J`, `Alt+Shift+Enter`.
-impl fmt::Display for Key {
+/// Every hotkey, in the order `docs/controls.md` lists them: the window commands, then the
+/// workspace keys.
+pub static BINDINGS: LazyLock<Vec<Binding>> = LazyLock::new(|| {
+    let alt_shift = |key, command| Binding {
+        modifiers: Modifiers::AltShift,
+        key,
+        command,
+    };
+    let mut bindings = vec![
+        alt_shift(Key::Letter('J'), Command::FocusNext),
+        alt_shift(Key::Letter('K'), Command::FocusPrev),
+        alt_shift(Key::Enter, Command::SwapMaster),
+        alt_shift(Key::Letter('H'), Command::ShrinkMaster),
+        alt_shift(Key::Letter('L'), Command::GrowMaster),
+        alt_shift(Key::Space, Command::ToggleFloat),
+        alt_shift(Key::Letter('R'), Command::Retile),
+        alt_shift(Key::Letter('P'), Command::Pause),
+        alt_shift(Key::Letter('Q'), Command::Quit),
+    ];
+    for workspace in Workspace::all() {
+        let key = Key::Digit(workspace.number());
+        bindings.push(alt_shift(key, Command::ShowWorkspace(workspace)));
+    }
+    for workspace in Workspace::all() {
+        bindings.push(Binding {
+            modifiers: Modifiers::CtrlAltShift,
+            key: Key::Digit(workspace.number()),
+            command: Command::SendToWorkspace(workspace),
+        });
+    }
+    bindings
+});
+
+/// `Alt+Shift+J`, `Ctrl+Alt+Shift+3`.
+impl fmt::Display for Binding {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("Alt+Shift+")?;
-        match self {
-            Self::Letter(c) => write!(f, "{c}"),
-            Self::Enter => f.write_str("Enter"),
-            Self::Space => f.write_str("Space"),
+        f.write_str(match self.modifiers {
+            Modifiers::AltShift => "Alt+Shift+",
+            Modifiers::CtrlAltShift => "Ctrl+Alt+Shift+",
+        })?;
+        match self.key {
+            Key::Letter(c) => write!(f, "{c}"),
+            Key::Digit(d) => write!(f, "{d}"),
+            Key::Enter => f.write_str("Enter"),
+            Key::Space => f.write_str("Space"),
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{BINDINGS, Command, Key};
+    use super::{BINDINGS, Binding, Command, Key, Modifiers};
+    use crate::engine::{WORKSPACES, Workspace};
     use std::collections::HashSet;
 
     #[test]
     fn every_key_and_command_is_bound_once() {
-        let keys: HashSet<Key> = BINDINGS.iter().map(|(k, _)| *k).collect();
-        let commands: HashSet<Command> = BINDINGS.iter().map(|(_, c)| *c).collect();
+        let keys: HashSet<(Modifiers, Key)> =
+            BINDINGS.iter().map(|b| (b.modifiers, b.key)).collect();
+        let commands: HashSet<Command> = BINDINGS.iter().map(|b| b.command).collect();
         assert_eq!(keys.len(), BINDINGS.len());
         assert_eq!(commands.len(), BINDINGS.len());
+        assert_eq!(BINDINGS.len(), 9 + 2 * WORKSPACES);
     }
 
     #[test]
-    fn letters_are_uppercase_ascii() {
-        for (key, _) in BINDINGS {
-            if let Key::Letter(c) = key {
-                assert!(c.is_ascii_uppercase(), "{c}");
+    fn keys_are_uppercase_letters_or_digits_one_to_nine() {
+        for b in BINDINGS.iter() {
+            match b.key {
+                Key::Letter(c) => assert!(c.is_ascii_uppercase(), "{c}"),
+                Key::Digit(d) => assert!((1..=9).contains(&d), "{d}"),
+                Key::Enter | Key::Space => {}
             }
         }
     }
 
     #[test]
-    fn keys_print_with_their_modifiers() {
-        assert_eq!(Key::Letter('Q').to_string(), "Alt+Shift+Q");
-        assert_eq!(Key::Enter.to_string(), "Alt+Shift+Enter");
+    fn bindings_print_with_their_modifiers() {
+        let find = |command| {
+            BINDINGS
+                .iter()
+                .find(|b| b.command == command)
+                .map(Binding::to_string)
+        };
+        let three = Workspace::from_number(3).unwrap_or_default();
+        assert_eq!(find(Command::Quit).as_deref(), Some("Alt+Shift+Q"));
+        assert_eq!(
+            find(Command::SwapMaster).as_deref(),
+            Some("Alt+Shift+Enter")
+        );
+        assert_eq!(
+            find(Command::ShowWorkspace(three)).as_deref(),
+            Some("Alt+Shift+3")
+        );
+        assert_eq!(
+            find(Command::SendToWorkspace(three)).as_deref(),
+            Some("Ctrl+Alt+Shift+3")
+        );
     }
 }

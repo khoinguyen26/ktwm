@@ -1,18 +1,18 @@
 //! The running window manager: the engine model plus the Win32 calls that observe and move
 //! windows. Lives on the main thread; reached only from the hidden window's procedure.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use windows::Win32::Foundation::HWND;
 
 use super::hooks::Pending;
-use super::monitors::{Monitor, monitors};
+use super::monitors::{Monitor, monitor_at_cursor, monitors};
 use super::place::{self, Placed};
 use super::window::{exe_of, frame_of, inspect_window, is_alive, monitor_of_window, scan};
 use super::{set_timer, timer};
 use crate::engine::{
-    Command, Context, Decision, FloatToggle, LayoutParams, Model, Rect, Seen, Size, WindowId,
-    classify,
+    Command, Context, Decision, FloatToggle, LayoutParams, Model, MonitorId, Rect, Seen, Size,
+    WindowId, Workspace, classify, parking_spot,
 };
 use crate::list::format_rect;
 
@@ -37,6 +37,10 @@ pub struct Runtime {
     dry_run: bool,
     /// `--dry-run`: the rect last printed per window, so only changes are printed.
     printed: HashMap<WindowId, Rect>,
+    /// `--dry-run`: windows already reported as parked.
+    printed_parked: HashSet<WindowId>,
+    /// The window that had focus when each workspace was last left, to focus it again on return.
+    last_focus: HashMap<(MonitorId, Workspace), WindowId>,
     /// Settle passes still allowed after the latest layout change.
     settles_left: u8,
 }
@@ -50,6 +54,8 @@ impl Runtime {
             paused: false,
             dry_run,
             printed: HashMap::new(),
+            printed_parked: HashSet::new(),
+            last_focus: HashMap::new(),
             settles_left: 0,
         }
     }
@@ -101,6 +107,9 @@ impl Runtime {
                 changed |= self.update(id);
             }
         }
+        if pending.foreground {
+            changed |= self.follow_focus();
+        }
         if changed || pending.user_moved {
             self.apply(true);
         }
@@ -116,12 +125,39 @@ impl Runtime {
         let Some(window) = inspect_window(id, &self.monitors) else {
             return false;
         };
+        if self.model.is_parked(id) {
+            // ktwm's own parking moves it around; only a minimize or hide matters.
+            return match classify(&window.facts, Context::Event) {
+                Decision::Tile => false,
+                _ => self.model.suspend(id),
+            };
+        }
         match classify(&window.facts, Context::Event) {
             Decision::Tile if self.model.is_tiled(id) => self.model.move_to(id, window.monitor),
             Decision::Tile => self.model.add(id, window.monitor),
             // Minimized, maximized, hidden, cloaked...: keep its place for when it comes back.
             _ => self.model.suspend(id),
         }
+    }
+
+    /// A parked window became the foreground window (`Alt+Tab`, a taskbar click, a window
+    /// restored from the taskbar): show its workspace. Reads the foreground window now rather
+    /// than trusting the event, which may predate a workspace switch.
+    fn follow_focus(&mut self) -> bool {
+        let Some(fg) = place::foreground() else {
+            return false;
+        };
+        let Some((monitor, workspace)) = self.model.workspace_of(fg) else {
+            return false;
+        };
+        if !self.model.show(monitor, workspace) {
+            return false;
+        }
+        eprintln!(
+            "ktwm: monitor {} shows workspace {workspace} (focus moved there)",
+            self.monitor_number(monitor)
+        );
+        true
     }
 
     /// The settle pass, once moved windows have had time to react: learn the minimum size of
@@ -182,6 +218,7 @@ impl Runtime {
         let mut refused = false;
         for p in self.model.layout() {
             if self.dry_run {
+                self.printed_parked.remove(&p.window);
                 if self.printed.insert(p.window, p.rect) != Some(p.rect) {
                     let exe = exe_of(p.window).unwrap_or_else(|| "?".into());
                     println!(
@@ -210,8 +247,40 @@ impl Runtime {
         if refused {
             // The refused windows left the layout; the rest take their space.
             self.apply_layout(settle);
-        } else if moved && settle {
+            return;
+        }
+        self.park_hidden();
+        if moved && settle {
             set_timer(self.window, timer::SETTLE, timer::SETTLE_MS);
+        }
+    }
+
+    /// Parks every window of a hidden workspace past the edge of the monitors. Runs after the
+    /// shown windows are placed, so a switch never leaves the screen empty in between.
+    fn park_hidden(&mut self) {
+        let bounds: Vec<Rect> = self.monitors.iter().map(|m| m.bounds).collect();
+        let Some(spot) = parking_spot(&bounds) else {
+            return;
+        };
+        for id in self.model.parked() {
+            if self.dry_run {
+                if self.printed_parked.insert(id) {
+                    self.printed.remove(&id);
+                    let exe = exe_of(id).unwrap_or_else(|| "?".into());
+                    println!("would park {id} ({exe}) off-screen");
+                }
+                continue;
+            }
+            match place::park(id, spot, &bounds) {
+                Placed::Unchanged | Placed::Moved => {}
+                Placed::Denied => {
+                    eprintln!(
+                        "ktwm: Windows refused to park {id} (running as administrator?); floating it"
+                    );
+                    self.model.mark_unmovable(id);
+                }
+                Placed::Failed(reason) => eprintln!("ktwm: could not park {id}: {reason}"),
+            }
         }
     }
 
@@ -249,6 +318,8 @@ impl Runtime {
                     self.apply(true);
                 }
             }
+            Command::ShowWorkspace(workspace) => self.show_workspace(workspace),
+            Command::SendToWorkspace(workspace) => self.send_to_workspace(workspace),
             Command::ToggleFloat => {
                 if let Some(fg) = place::foreground() {
                     let monitor = monitor_of_window(fg);
@@ -261,6 +332,85 @@ impl Runtime {
         Flow::Continue
     }
 
+    /// `Alt+Shift+N`: shows workspace N on the focused monitor and focuses the window that had
+    /// focus there last (or its first window, or the desktop when it is empty).
+    fn show_workspace(&mut self, workspace: Workspace) {
+        let monitor = self.focused_monitor();
+        let Some(old) = self.model.shown(monitor) else {
+            return;
+        };
+        if let Some(fg) = place::foreground()
+            && self.model.workspace_of(fg) == Some((monitor, old))
+        {
+            self.last_focus.insert((monitor, old), fg);
+        }
+        if !self.model.show(monitor, workspace) {
+            return;
+        }
+        eprintln!(
+            "ktwm: monitor {} shows workspace {workspace}",
+            self.monitor_number(monitor)
+        );
+        self.apply(true);
+        self.focus_workspace(monitor, workspace);
+    }
+
+    /// `Ctrl+Alt+Shift+N`: moves the focused tiled window to workspace N on its monitor and
+    /// focuses another window of the workspace it left.
+    fn send_to_workspace(&mut self, workspace: Workspace) {
+        let Some(fg) = place::foreground() else {
+            return;
+        };
+        let Some((monitor, from)) = self.model.workspace_of(fg) else {
+            return;
+        };
+        if !self.model.is_tiled(fg) || !self.model.send(fg, workspace) {
+            return;
+        }
+        let exe = exe_of(fg).unwrap_or_else(|| "?".into());
+        eprintln!("ktwm: moved {fg} ({exe}) to workspace {workspace}");
+        self.apply(true);
+        self.focus_workspace(monitor, from);
+    }
+
+    /// Focuses the window last focused on `workspace` if it is still there, else its first
+    /// window, else the desktop, so typing never goes to a parked window. Not in a dry run.
+    fn focus_workspace(&self, monitor: MonitorId, workspace: Workspace) {
+        if self.dry_run || self.model.shown(monitor) != Some(workspace) {
+            return;
+        }
+        let windows = self.model.tiled(monitor);
+        let target = self
+            .last_focus
+            .get(&(monitor, workspace))
+            .filter(|w| windows.contains(w))
+            .or_else(|| windows.first());
+        let focused = match target {
+            Some(&window) => place::focus(window),
+            None => place::focus_desktop(),
+        };
+        if !focused {
+            eprintln!("ktwm: Windows did not allow changing focus");
+        }
+    }
+
+    /// The monitor workspace keys act on: the focused tiled window's, else the one under the
+    /// mouse pointer (the desktop or a floating window has focus).
+    fn focused_monitor(&self) -> MonitorId {
+        place::foreground()
+            .filter(|&fg| !self.model.is_parked(fg))
+            .and_then(|fg| self.model.monitor_of(fg))
+            .unwrap_or_else(monitor_at_cursor)
+    }
+
+    /// The number users see for a monitor: its place in `ktwm list`, from 1.
+    fn monitor_number(&self, monitor: MonitorId) -> usize {
+        self.monitors
+            .iter()
+            .position(|m| m.id == monitor)
+            .map_or(0, |i| i + 1)
+    }
+
     fn toggle_pause(&mut self) {
         if self.paused {
             self.paused = false;
@@ -269,6 +419,7 @@ impl Runtime {
         } else {
             let restored = place::restore_all();
             self.printed.clear();
+            self.printed_parked.clear();
             self.paused = true;
             eprintln!("ktwm: paused; restored {restored} windows. Alt+Shift+P resumes.");
         }

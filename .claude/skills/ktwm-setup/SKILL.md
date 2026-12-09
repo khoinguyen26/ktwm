@@ -43,9 +43,15 @@ Optionally copy it somewhere stable, such as `$env:LOCALAPPDATA\Programs\ktwm\kt
 | `Alt+Shift+R` | Re-tile now |
 | `Alt+Shift+P` | Pause (restore windows) / resume |
 | `Alt+Shift+Q` | Quit (restore windows) |
+| `Alt+Shift+1`…`9` | Show workspace 1–9 on the focused monitor |
+| `Ctrl+Alt+Shift+1`…`9` | Move the focused window to workspace 1–9 on its monitor |
 
-CLI: `ktwm list` (how each window is classified, read-only), `ktwm --dry-run` (print rects instead of
-moving), `ktwm --exit-after <secs>`.
+Workspaces are per monitor and need no setup: all windows start on workspace 1. Windows on hidden
+workspaces are parked off-screen but stay in the taskbar and `Alt+Tab`; activating one shows its
+workspace.
+
+CLI: `ktwm list` (how each window is classified, read-only; `off` = on no monitor), `ktwm --dry-run`
+(print rects instead of moving), `ktwm --exit-after <secs>`, `ktwm recover` (after a crash).
 
 ## Start with Windows
 
@@ -70,19 +76,22 @@ Remove `ktwm.lnk` from that folder to stop it starting.
 - **Hotkeys do nothing**: another app registered the same `Alt+Shift+<key>` (ktwm printed it at
   startup), or ktwm is paused (`Alt+Shift+P`).
 - **Windows keep jumping around**: another window manager is running; quit it.
+- **A window vanished**: it is probably on another workspace. Click its taskbar button or `Alt+Tab`
+  to it, and ktwm shows its workspace.
 - **Gaps or overlaps around one app**: some apps draw their own frame. Apps with a minimum size get
   room for it (ktwm prints `will not shrink below`), unless the minimums cannot all fit on the
   monitor. Report the executable and class from `ktwm list` (never the window title).
 
 ## Recover after a crash
 
-ktwm never hides or minimizes windows, so a crash leaves them visible where they were tiled.
-Rearrange by hand, or move a window between monitors with `Win+Shift+Left/Right`. For a window
-off-screen: focus it with `Alt+Tab`, press `Alt+Space`, choose **Move**, press an arrow key, then
-move the mouse. There are no state files to clean up.
+Tiled windows stay visible where they were. Windows that were parked on hidden workspaces are
+off-screen: run `ktwm recover`, or just start ktwm again (it recovers them first). Both use
+`%LOCALAPPDATA%\ktwm\parked.tsv`, which exists only while windows are parked. Without ktwm: focus
+the window with `Alt+Tab`, press `Alt+Space`, choose **Move**, press an arrow key, then move the
+mouse. Details: `docs/recovery.md`.
 
 ## Uninstall
 
 1. `Alt+Shift+Q` and check that the windows are back.
 2. Delete `ktwm.lnk` from the Startup folder, if you created it.
-3. Delete `ktwm.exe`. Nothing else is installed.
+3. Delete `ktwm.exe` and, if it exists, `%LOCALAPPDATA%\ktwm`. Nothing else is installed.

@@ -7,9 +7,13 @@ pub mod command;
 pub mod geometry;
 pub mod layout;
 pub mod model;
+pub mod park;
+pub mod workspace;
 
 pub use classify::{Context, Decision, FloatReason, IgnoreReason, WindowFacts, classify};
-pub use command::{BINDINGS, Command, Key};
+pub use command::{BINDINGS, Binding, Command, Key, Modifiers};
 pub use geometry::{Rect, Size, outer_for_visible};
 pub use layout::{LayoutParams, MasterRatio, tile};
 pub use model::{FloatToggle, Model, MonitorId, Placement, Seen, WindowId};
+pub use park::{ParkedRecord, SavedPlacement, off_screen, parking_spot};
+pub use workspace::{WORKSPACES, Workspace};

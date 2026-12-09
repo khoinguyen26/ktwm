@@ -18,7 +18,7 @@ use windows::core::{BOOL, w};
 
 use super::hooks;
 use super::runtime::{Flow, Runtime};
-use super::{hotkeys, place, set_dpi_awareness, set_timer, timer};
+use super::{hotkeys, place, recovery, set_dpi_awareness, set_timer, timer};
 use crate::cli::RunOptions;
 use crate::engine::Command;
 
@@ -40,18 +40,19 @@ pub fn run(options: RunOptions) -> Result<(), String> {
     let window = create_window()?;
 
     let failed = hotkeys::register(window);
-    for (key, _, reason) in &failed {
-        eprintln!("ktwm: could not register {key}: {reason}");
+    for (binding, reason) in &failed {
+        eprintln!("ktwm: could not register {binding}: {reason}");
     }
     if failed
         .iter()
-        .any(|(_, command, _)| *command == Command::Quit)
+        .any(|(binding, _)| binding.command == Command::Quit)
     {
         hotkeys::unregister(window);
         destroy(window);
         return Err("the quit hotkey is taken (is ktwm already running?); not starting".into());
     }
 
+    recover_previous_run(options.dry_run);
     let hooks = hooks::install(window)?;
     install_exit_handlers();
     RUNTIME.with(|r| *r.borrow_mut() = Some(Runtime::new(window, options.dry_run)));
@@ -82,6 +83,23 @@ pub fn run(options: RunOptions) -> Result<(), String> {
     destroy(window);
     FINISHED.store(true, Ordering::SeqCst);
     Ok(())
+}
+
+/// A recovery file means the last run did not exit cleanly and may have left windows parked
+/// off-screen: bring them back before tiling (or, in a dry run, say how).
+fn recover_previous_run(dry_run: bool) {
+    if !recovery::path().is_some_and(|path| path.exists()) {
+        return;
+    }
+    if dry_run {
+        eprintln!("ktwm: the last run did not exit cleanly; `ktwm recover` restores its windows");
+        return;
+    }
+    let recovered = recovery::recover();
+    eprintln!(
+        "ktwm: the last run did not exit cleanly; brought back {} parked and {} off-screen windows",
+        recovered.from_file, recovered.off_screen
+    );
 }
 
 fn create_window() -> Result<HWND, String> {

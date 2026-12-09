@@ -115,6 +115,19 @@ SetWindowPos(hwnd, None, x, y, w, h,
   with `PostThreadMessageW(main_thread_id, WM_APP_QUIT, ...)` and wait; `CTRL_CLOSE_EVENT` allows
   about 5 s), and `std::panic::set_hook` on the main thread.
 
+## Parking (workspaces)
+
+- Windows of hidden workspaces are moved with `SetWindowPos(..., SWP_NOSIZE | async flags)` so their
+  top-left is at the virtual screen's right edge and top (`engine::parking_spot`). Fully off-screen
+  is allowed on Windows (unlike macOS); keep the size so unparking does not trigger a resize.
+- Write the recovery file **before** the move; remove the window from it after it is placed on
+  screen again. The file holds `WINDOWPLACEMENT` values from before ktwm first touched the window.
+- `MonitorFromWindow` on a parked window returns the nearest (rightmost) monitor: never use it to
+  reassign a parked window. Its location events are ktwm's own writes; ignore them.
+- `SW_HIDE` breaks some apps (komorebi calls it end of life because of Electron apps), and
+  `SW_MINIMIZE` animates and fights quick switching. The undocumented cloak interface
+  (`IApplicationView`) is off limits without a design discussion.
+
 ## WinEvents
 
 ```text
@@ -130,7 +143,7 @@ CHILDID_SELF` (0), top-level.
 
 | Event | Value | Use |
 | --- | --- | --- |
-| `EVENT_SYSTEM_FOREGROUND` | `0x0003` | focus tracking |
+| `EVENT_SYSTEM_FOREGROUND` | `0x0003` | a parked window activated (`Alt+Tab`, taskbar): show its workspace. Read `GetForegroundWindow` when processing, not the event's HWND, which can predate a switch |
 | `EVENT_SYSTEM_MOVESIZESTART` / `END` | `0x000A` / `0x000B` | user drag; re-tile on end |
 | `EVENT_SYSTEM_MINIMIZESTART` / `END` | `0x0016` / `0x0017` | leave / rejoin layout |
 | `EVENT_OBJECT_DESTROY` | `0x8001` | remove |
@@ -150,10 +163,16 @@ hold a `RefCell` borrow across a Win32 call.
 - Failure is `ERROR_HOTKEY_ALREADY_REGISTERED` (1409): report which combination failed.
 - Windows reserves most `Win+` combinations (`Win+L` cannot be taken at all); overriding them needs
   `WH_KEYBOARD_LL`, which ktwm avoids.
-- Letter keys use their uppercase ASCII value as the VK (`'J' as u32`); Enter is `VK_RETURN`, Space
-  is `VK_SPACE`.
+- Letter keys use their uppercase ASCII value as the VK (`'J' as u32`), and so do main-row digits
+  (`'1'` is `0x31`); Enter is `VK_RETURN`, Space is `VK_SPACE`.
+- `Ctrl+Alt` is `AltGr` on many European layouts; ktwm only uses it together with `Shift` and a
+  digit (`Ctrl+Alt+Shift+1`…`9`).
 
 ## Focus
+
+After parking the focused window (switching away, or moving it to another workspace), focus
+something visible, falling back to `GetShellWindow()` (the desktop): otherwise typing goes to an
+invisible window.
 
 `SetForegroundWindow` is subject to the foreground lock. Handling `WM_HOTKEY` counts as recent
 input, so focusing from a hotkey handler usually works. If it is refused, the window's taskbar
