@@ -8,12 +8,12 @@ be registered, ktwm exits without moving any window.
 
 | Keys | Action |
 | --- | --- |
-| `Alt+Shift+J` | Focus the next window in layout order (wraps) |
-| `Alt+Shift+K` | Focus the previous window in layout order (wraps) |
+| `Alt+Shift+J` | Focus the next tiled window on the same monitor, in layout order (wraps) |
+| `Alt+Shift+K` | Focus the previous tiled window on the same monitor, in layout order (wraps) |
 | `Alt+Shift+Enter` | Swap the focused window with the master; on the master, swap with the first stack window |
-| `Alt+Shift+H` | Shrink the master area by 5% (minimum 20%) |
-| `Alt+Shift+L` | Grow the master area by 5% (maximum 80%) |
-| `Alt+Shift+Space` | Float the focused window (it keeps its position), or tile it again |
+| `Alt+Shift+H` | Shrink the master area by 5% on every monitor (minimum 20%) |
+| `Alt+Shift+L` | Grow the master area by 5% on every monitor (maximum 80%) |
+| `Alt+Shift+Space` | Float the focused tiled window (it keeps its position), or tile a window you floated this way. Windows floated for another reason (dialogs, admin windows) stay floating |
 | `Alt+Shift+R` | Re-scan windows and re-tile every monitor |
 | `Alt+Shift+P` | Pause: restore every window and stop tiling. Press again to resume |
 | `Alt+Shift+Q` | Quit: restore every window, then exit |
@@ -28,10 +28,17 @@ Each monitor's work area (the screen minus the taskbar) is tiled on its own:
 - 1 window: fills the work area.
 - 2 or more: the master takes the left `ratio` of the width (default 55%); the rest share the right
   column equally, top to bottom.
-- An 8 px gap (default) separates windows from each other and from the screen edge.
+- An 8 px gap (default) separates windows from each other and from the screen edge. On a work area
+  too small for the gaps, they are dropped.
+- Leftover pixels go to the top stack windows, so the tiles always reach the edges exactly.
 
-New windows join the end of the stack on the monitor they open on. When a window closes, the rest
-re-tile.
+Windows keep their order:
+
+- A new window joins the end of the stack on the monitor it opens on.
+- A window you minimize or maximize leaves the layout; restored, it returns to its old place.
+- A window dragged to another monitor joins the end of that monitor's stack.
+- When a window closes, the rest close the gap.
+- When a monitor is unplugged, its windows join the end of the primary monitor's stack.
 
 ## CLI
 

@@ -7,32 +7,37 @@ coordinate it reads and writes is in physical pixels.
 ## Window Eligibility
 
 ktwm looks only at top-level windows (`EnumWindows`, plus WinEvents for new ones). `ktwm list`
-shows how each one is classified and why. Rules are checked in this order; the first match wins.
+shows how each one is classified, with the reason in brackets (such as `float (owned)`). Rules are
+checked in this order; the first match wins. They are implemented in `src/engine/classify.rs`.
 
 **Ignored** (never touched):
 
-- not visible (`IsWindowVisible` is false) or cloaked (`DWMWA_CLOAKED` is non-zero: suspended UWP
-  apps, windows on other virtual desktops)
-- shell windows: `Progman`, `WorkerW`, `Shell_TrayWnd`, `Shell_SecondaryTrayWnd`
-- tool windows (`WS_EX_TOOLWINDOW`) and no-activate windows (`WS_EX_NOACTIVATE`)
-- ktwm's own windows
-- windows with an empty title (usually hidden helper windows; the title is checked in memory only)
-- minimized windows; they rejoin the layout when restored
+| Reason | Rule |
+| --- | --- |
+| `hidden` | not visible (`IsWindowVisible` is false) |
+| `cloaked` | `DWMWA_CLOAKED` is non-zero: suspended UWP apps, windows on other virtual desktops |
+| `shell` | class `Progman`, `WorkerW`, `Shell_TrayWnd`, `Shell_SecondaryTrayWnd`, `Windows.UI.Core.CoreWindow` (Start, search), or `XamlExplorerHostIslandWindow` (Alt+Tab, Task View, Snap Layouts) |
+| `tool-window` | `WS_EX_TOOLWINDOW` |
+| `no-activate` | `WS_EX_NOACTIVATE` |
+| `own-process` | ktwm's own windows |
+| `untitled` | empty title: usually hidden helper windows (the title is checked in memory only) |
+| `minimized` | minimized; rejoins the layout at its old place when restored |
 
 **Floated** (left where they are, kept out of the layout):
 
-- owned windows (`GetWindow(GW_OWNER)` is set), such as dialogs and tool palettes
-- windows that are not resizable (no `WS_THICKFRAME`), such as splash screens and fixed-size
-  dialogs
-- maximized windows and full-screen windows (covering the whole monitor with no caption); they
-  rejoin when restored
-- windows that ktwm failed to move, usually because they run as administrator (see below)
-- windows you float with `Alt+Shift+Space`
+| Reason | Rule |
+| --- | --- |
+| `owned` | has an owner (`GetWindow(GW_OWNER)`), such as dialogs and tool palettes, unless it is forced onto the taskbar (`WS_EX_APPWINDOW`) |
+| `maximized` | maximized; rejoins the layout at its old place when restored |
+| `fullscreen` | no caption and covers its whole monitor (games, video); rejoins when restored |
+| `not-resizable` | no `WS_THICKFRAME`, such as splash screens and fixed-size dialogs |
+| `unmovable` | ktwm failed to move it, usually because it runs as administrator (see below); kept floating until it closes |
+| `user` | you floated it with `Alt+Shift+Space` |
 
 **Tiled**: everything else.
 
 These rules are a starting point. When an app is classified wrongly, run `ktwm list`, note its
-executable, class, and reason, and refine the rule with a test in `src/engine/`.
+executable, class, and reason, and refine the rule with a test in `src/engine/classify.rs`.
 
 ## Known App Behaviors
 

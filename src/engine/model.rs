@@ -1,0 +1,350 @@
+//! The tiling model: which windows are tiled on which monitor, in layout order, and which are
+//! floating. Pure state; the Win32 layer feeds it scans and events and applies the placements it
+//! returns.
+
+use std::collections::HashMap;
+use std::fmt;
+
+use super::classify::FloatReason;
+use super::geometry::Rect;
+use super::layout::{LayoutParams, master_stack};
+
+/// A top-level window: an `HWND`'s value. Only `src/win32/` converts between the two.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct WindowId(pub isize);
+
+/// A display monitor: an `HMONITOR`'s value.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct MonitorId(pub isize);
+
+impl fmt::Display for WindowId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:#010x}", self.0)
+    }
+}
+
+impl fmt::Display for MonitorId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:#010x}", self.0)
+    }
+}
+
+/// Where a tiled window should go.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Placement {
+    pub window: WindowId,
+    pub rect: Rect,
+}
+
+/// One window found by a full scan of the top-level windows.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Seen {
+    pub window: WindowId,
+    pub monitor: MonitorId,
+    /// Classified [`Decision::Tile`](super::classify::Decision::Tile).
+    pub tileable: bool,
+}
+
+/// What [`Model::toggle_float`] did.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FloatToggle {
+    Floated,
+    Tiled,
+    Unchanged,
+}
+
+#[derive(Clone, Debug)]
+struct Monitor {
+    id: MonitorId,
+    work_area: Rect,
+    /// Layout order: index 0 is the master.
+    windows: Vec<WindowId>,
+}
+
+/// Where a window sat in the layout before it was suspended.
+#[derive(Clone, Copy, Debug)]
+struct Slot {
+    monitor: MonitorId,
+    index: usize,
+}
+
+/// Every operation that can change the layout returns whether it did, so the caller knows when to
+/// re-apply [`Model::layout`].
+#[derive(Clone, Debug, Default)]
+pub struct Model {
+    monitors: Vec<Monitor>,
+    floating: HashMap<WindowId, FloatReason>,
+    suspended: HashMap<WindowId, Slot>,
+    params: LayoutParams,
+}
+
+impl Model {
+    #[must_use]
+    pub fn new(params: LayoutParams) -> Self {
+        Self {
+            params,
+            ..Self::default()
+        }
+    }
+
+    #[must_use]
+    pub const fn params(&self) -> LayoutParams {
+        self.params
+    }
+
+    /// Replaces the monitor list (startup, display or taskbar changes) with `(id, work area)`
+    /// pairs. Monitors that remain keep their windows; windows on a monitor that went away join
+    /// the end of the first monitor's stack, so pass the primary monitor first. An empty list is
+    /// ignored.
+    pub fn set_monitors(&mut self, monitors: &[(MonitorId, Rect)]) {
+        if monitors.is_empty() {
+            return;
+        }
+        let mut old = std::mem::take(&mut self.monitors);
+        self.monitors = monitors
+            .iter()
+            .map(|&(id, work_area)| Monitor {
+                id,
+                work_area,
+                windows: old
+                    .iter_mut()
+                    .find(|m| m.id == id)
+                    .map(|m| std::mem::take(&mut m.windows))
+                    .unwrap_or_default(),
+            })
+            .collect();
+        let orphans = old.into_iter().flat_map(|m| m.windows);
+        if let Some(first) = self.monitors.first_mut() {
+            first.windows.extend(orphans);
+        }
+    }
+
+    /// The windows tiled on `monitor`, master first.
+    #[must_use]
+    pub fn tiled(&self, monitor: MonitorId) -> &[WindowId] {
+        self.monitors
+            .iter()
+            .find(|m| m.id == monitor)
+            .map_or(&[], |m| m.windows.as_slice())
+    }
+
+    #[must_use]
+    pub fn is_tiled(&self, window: WindowId) -> bool {
+        self.locate(window).is_some()
+    }
+
+    #[must_use]
+    pub fn monitor_of(&self, window: WindowId) -> Option<MonitorId> {
+        self.locate(window).map(|(m, _)| self.monitors[m].id)
+    }
+
+    /// Why the model keeps `window` floating, if it does ([`FloatReason::User`] or
+    /// [`FloatReason::Unmovable`]).
+    #[must_use]
+    pub fn float_reason(&self, window: WindowId) -> Option<FloatReason> {
+        self.floating.get(&window).copied()
+    }
+
+    /// Tiles `window` on `monitor` unless it is already tiled, floating, or the monitor is
+    /// unknown. A window suspended on the same monitor returns to its old place; any other joins
+    /// the end of the stack.
+    pub fn add(&mut self, window: WindowId, monitor: MonitorId) -> bool {
+        if self.is_tiled(window) || self.floating.contains_key(&window) {
+            return false;
+        }
+        let Some(m) = self.monitors.iter().position(|m| m.id == monitor) else {
+            return false;
+        };
+        let windows = &mut self.monitors[m].windows;
+        let index = match self.suspended.remove(&window) {
+            Some(slot) if slot.monitor == monitor => slot.index.min(windows.len()),
+            _ => windows.len(),
+        };
+        windows.insert(index, window);
+        true
+    }
+
+    /// Forgets `window` entirely: it was destroyed.
+    pub fn remove(&mut self, window: WindowId) -> bool {
+        self.floating.remove(&window);
+        self.suspended.remove(&window);
+        self.take(window).is_some()
+    }
+
+    /// Takes `window` out of the layout but remembers its place, for a window the user minimized
+    /// or maximized. [`Model::add`] puts it back there.
+    pub fn suspend(&mut self, window: WindowId) -> bool {
+        match self.take(window) {
+            Some(slot) => {
+                self.suspended.insert(window, slot);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Moves a tiled window to the end of another monitor's stack (it was dragged there).
+    pub fn move_to(&mut self, window: WindowId, monitor: MonitorId) -> bool {
+        if self.monitor_of(window) == Some(monitor)
+            || !self.monitors.iter().any(|m| m.id == monitor)
+            || self.take(window).is_none()
+        {
+            return false;
+        }
+        self.add(window, monitor)
+    }
+
+    /// Brings the model in line with a full scan that lists **every** top-level window (startup,
+    /// `Alt+Shift+R`). Windows missing from the scan are forgotten; tiled windows that are no
+    /// longer tileable are suspended; tileable windows are added in scan order, or moved when
+    /// they changed monitor. Existing order is kept.
+    pub fn sync(&mut self, seen: &[Seen]) -> bool {
+        let alive: HashMap<WindowId, Seen> = seen.iter().map(|s| (s.window, *s)).collect();
+        let gone: Vec<WindowId> = self
+            .monitors
+            .iter()
+            .flat_map(|m| m.windows.iter().copied())
+            .filter(|w| !alive.contains_key(w))
+            .collect();
+        let mut changed = false;
+        for window in gone {
+            changed |= self.remove(window);
+        }
+        self.floating.retain(|w, _| alive.contains_key(w));
+        self.suspended.retain(|w, _| alive.contains_key(w));
+
+        for s in seen {
+            changed |= if !s.tileable {
+                self.suspend(s.window)
+            } else if self.is_tiled(s.window) {
+                self.move_to(s.window, s.monitor)
+            } else {
+                self.add(s.window, s.monitor)
+            };
+        }
+        changed
+    }
+
+    /// `Alt+Shift+Space`: floats a tiled window, or tiles a window the user floated on
+    /// `monitor`. Windows floated for any other reason are left alone.
+    pub fn toggle_float(&mut self, window: WindowId, monitor: MonitorId) -> FloatToggle {
+        if self.take(window).is_some() {
+            self.floating.insert(window, FloatReason::User);
+            return FloatToggle::Floated;
+        }
+        if self.floating.get(&window) != Some(&FloatReason::User) {
+            return FloatToggle::Unchanged;
+        }
+        self.floating.remove(&window);
+        if self.add(window, monitor) {
+            FloatToggle::Tiled
+        } else {
+            self.floating.insert(window, FloatReason::User);
+            FloatToggle::Unchanged
+        }
+    }
+
+    /// Moving `window` failed (usually an elevated window): float it until it is destroyed, so
+    /// it is not retried.
+    pub fn mark_unmovable(&mut self, window: WindowId) -> bool {
+        self.suspended.remove(&window);
+        self.floating.insert(window, FloatReason::Unmovable);
+        self.take(window).is_some()
+    }
+
+    /// The window after `focused` on its monitor, wrapping. `None` when `focused` is not tiled
+    /// or is alone.
+    #[must_use]
+    pub fn focus_next(&self, focused: WindowId) -> Option<WindowId> {
+        self.neighbor(focused, true)
+    }
+
+    /// The window before `focused` on its monitor, wrapping. `None` when `focused` is not tiled
+    /// or is alone.
+    #[must_use]
+    pub fn focus_prev(&self, focused: WindowId) -> Option<WindowId> {
+        self.neighbor(focused, false)
+    }
+
+    /// `Alt+Shift+Enter`: swaps `focused` with the master; the master swaps with the first stack
+    /// window.
+    pub fn swap_with_master(&mut self, focused: WindowId) -> bool {
+        let Some((m, i)) = self.locate(focused) else {
+            return false;
+        };
+        let windows = &mut self.monitors[m].windows;
+        if windows.len() < 2 {
+            return false;
+        }
+        windows.swap(0, if i == 0 { 1 } else { i });
+        true
+    }
+
+    pub fn grow_master(&mut self) -> bool {
+        self.set_ratio(self.params.ratio.grow())
+    }
+
+    pub fn shrink_master(&mut self) -> bool {
+        self.set_ratio(self.params.ratio.shrink())
+    }
+
+    /// Where every tiled window goes, monitor by monitor, master first.
+    #[must_use]
+    pub fn layout(&self) -> Vec<Placement> {
+        self.monitors
+            .iter()
+            .flat_map(|m| {
+                master_stack(m.windows.len(), m.work_area, self.params)
+                    .into_iter()
+                    .zip(&m.windows)
+                    .map(|(rect, &window)| Placement { window, rect })
+            })
+            .collect()
+    }
+
+    fn set_ratio(&mut self, ratio: super::layout::MasterRatio) -> bool {
+        let changed = ratio != self.params.ratio;
+        self.params.ratio = ratio;
+        changed
+    }
+
+    /// (monitor index, window index) of a tiled window.
+    fn locate(&self, window: WindowId) -> Option<(usize, usize)> {
+        self.monitors.iter().enumerate().find_map(|(m, monitor)| {
+            monitor
+                .windows
+                .iter()
+                .position(|&w| w == window)
+                .map(|i| (m, i))
+        })
+    }
+
+    /// Removes a tiled window from the layout and returns where it was.
+    fn take(&mut self, window: WindowId) -> Option<Slot> {
+        let (m, index) = self.locate(window)?;
+        let monitor = &mut self.monitors[m];
+        monitor.windows.remove(index);
+        Some(Slot {
+            monitor: monitor.id,
+            index,
+        })
+    }
+
+    fn neighbor(&self, focused: WindowId, forward: bool) -> Option<WindowId> {
+        let (m, i) = self.locate(focused)?;
+        let windows = &self.monitors[m].windows;
+        let n = windows.len();
+        if n < 2 {
+            return None;
+        }
+        let j = if forward {
+            (i + 1) % n
+        } else {
+            (i + n - 1) % n
+        };
+        Some(windows[j])
+    }
+}
+
+#[cfg(test)]
+mod tests;
