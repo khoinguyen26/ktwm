@@ -79,7 +79,9 @@ pub fn run(options: RunOptions) -> Result<(), String> {
     }
     drop(hooks);
     hotkeys::unregister(window);
-    RUNTIME.with(|r| r.borrow_mut().take());
+    // Dropped outside the borrow: dropping destroys the bars, a Win32 call.
+    let runtime = RUNTIME.with(|r| r.borrow_mut().take());
+    drop(runtime);
     destroy(window);
     FINISHED.store(true, Ordering::SeqCst);
     Ok(())

@@ -3,6 +3,7 @@
 //! `MonitorId`, `Rect`, `WindowFacts`). See the `win32-windowing` skill for the API notes.
 
 mod app;
+mod bar;
 mod hooks;
 mod hotkeys;
 mod monitors;

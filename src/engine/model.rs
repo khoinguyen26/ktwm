@@ -214,6 +214,25 @@ impl Model {
             .map(|m| m.shown)
     }
 
+    /// The workspaces of `monitor` that hold windows, in order: tiled or parked ones, or a
+    /// minimized or maximized window that will return there. Floating windows belong to no
+    /// workspace.
+    #[must_use]
+    pub fn occupied(&self, monitor: MonitorId) -> Vec<Workspace> {
+        let Some(m) = self.monitors.iter().find(|m| m.id == monitor) else {
+            return Vec::new();
+        };
+        Workspace::all()
+            .filter(|&ws| {
+                !m.workspaces[ws.index()].is_empty()
+                    || self
+                        .suspended
+                        .values()
+                        .any(|slot| slot.monitor == monitor && slot.workspace == ws)
+            })
+            .collect()
+    }
+
     /// Shows `workspace` on `monitor`: its windows are laid out and the previous workspace's
     /// windows become parked.
     pub fn show(&mut self, monitor: MonitorId, workspace: Workspace) -> bool {

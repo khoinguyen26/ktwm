@@ -13,6 +13,7 @@ ktwm uses ordinary, documented Win32 APIs:
 - **Writes**: window position and size (`SetWindowPos`, `SetWindowPlacement`; windows on hidden
   workspaces are moved off-screen), the foreground window (`SetForegroundWindow`), and the recovery
   file below. It sends no input or messages to other apps.
+- **Shows**: one bar per monitor with workspace numbers only (no titles, icons, or app names).
 
 ktwm does not inject code into other processes, use undocumented APIs, or need administrator
 rights.

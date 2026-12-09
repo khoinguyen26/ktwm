@@ -4,13 +4,16 @@ ktwm is a minimal, pre-MVP tiling window manager:
 
 - **Fixed layouts**: master/stack for 2–3 windows, two rows for 4 or more, chosen by the window
   count. No BSP, columns, or monocle mode, and no way to pick a layout.
-- **Workspaces are ktwm's own**: nine per monitor, numbered, not named, with no on-screen
-  indicator, and not remembered after quitting. They are separate from Windows virtual desktops,
+- **Workspaces are ktwm's own**: nine per monitor, numbered, not named, and not remembered after
+  quitting. They are separate from Windows virtual desktops,
   which ktwm ignores (windows on other desktops are cloaked, so they are skipped until shown); there
   is no public API for moving other apps' windows between virtual desktops.
 - **Parked windows stay in the taskbar and `Alt+Tab`**: workspaces hide windows by moving them
   off-screen, so Windows still lists them. Activating one shows its workspace.
-- **No config file**: hotkeys, the gap (8 px), and the master ratio (55%) are fixed at build time.
+- **A minimal bar**: the workspace bar shows numbers only. It cannot be clicked, hidden, moved,
+  or restyled, and windows you maximize cover it.
+- **No config file**: hotkeys, the gap (8 px), the master ratio (55%), and the bar's size and
+  colours are fixed at build time.
 - **No per-app rules**: classification is heuristic ([Compatibility](compatibility.md)); a wrongly
   tiled app can be floated by hand with `Alt+Shift+Space`.
 - **No mouse integration**: dragging a tiled window does not reorder it; the next re-tile snaps it

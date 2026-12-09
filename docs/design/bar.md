@@ -1,8 +1,8 @@
 # Design: Workspace Bar
 
-**Status: proposed.** Nothing here is implemented yet. `AGENTS.md` lists "a bar/UI" as out of
-scope for the MVP and `docs/design/workspaces.md` left the indicator out; this page is the
-discussion that `AGENTS.md` asks for before adding one.
+**Status: accepted and implemented.** The user-facing behaviour is documented in
+`docs/controls.md` (Workspace bar); this page keeps the reasoning. Where the two differ, those docs
+and the code win.
 
 ## Goal
 
@@ -49,7 +49,7 @@ One bar per monitor, across the top of the monitor's work area (the screen minus
 - Labels start at the left edge of the tiles (one gap in from the work-area edge). Each label is a
   cell as wide as the bar is tall, so numbers do not shift as the list changes.
 - Fixed colours: a dark background and grey text, with the shown workspace in white on a blue
-  accent. Font: the Windows message font (Segoe UI), scaled with DPI. No config file, so these are
+  accent. Font: Segoe UI semibold, 9 pt, scaled with DPI. No config file, so these are
   constants like the gap and the ratio.
 - Numbers only: no titles, consistent with the privacy rules.
 
@@ -171,5 +171,4 @@ marked accepted.
 2. It shows the shown workspace and those holding windows; empty ones are left out.
 3. Display only: clicks do nothing and never take focus.
 4. Inside the `ktwm` process, painted with GDI; no new dependencies.
-
-Open: the exact colours (fixed dark, or following Windows' light/dark mode and accent colour).
+5. Fixed dark colours; following Windows' light/dark mode and accent colour can come later.

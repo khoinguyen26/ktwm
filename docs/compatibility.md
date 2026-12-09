@@ -53,6 +53,10 @@ executable, class, and reason, and refine the rule with a test in `src/engine/cl
   visible (Chromium, Electron) pause drawing there, which is harmless. An app that moves itself
   back on screen while parked is re-parked by the next re-tile. Elevated windows cannot be parked,
   so they float like elsewhere.
+- **Workspace bar**: ktwm keeps the top of each work area free for its bar, but Windows does not
+  know about it: a maximized window, a full-screen app, or an app that places itself at the top of
+  the work area can cover the bar. `ktwm list` run beside ktwm shows each bar as
+  `ignore (tool-window)`, executable `ktwm.exe`, class `ktwm-bar`.
 - **Invisible borders**: Windows 10/11 windows have an invisible resize border of about 7 px. ktwm
   tiles the visible frame (`DWMWA_EXTENDED_FRAME_BOUNDS`), so gaps look even.
 - **Mixed-DPI monitors**: moving a window between monitors with different scaling can make the app

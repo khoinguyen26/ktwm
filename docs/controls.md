@@ -26,7 +26,8 @@ registers `Alt+Shift+<key>` combinations, so that shortcut keeps working.
 
 ## Layout
 
-Each monitor's work area (the screen minus the taskbar) is tiled on its own:
+Each monitor's work area (the screen minus the taskbar) is tiled on its own, below the
+[workspace bar](#workspace-bar) at its top:
 
 - 1 window: fills the work area.
 - 2–3 windows: **master/stack**. The master takes the left `ratio` of the width (default 55%); the
@@ -81,18 +82,38 @@ windows there or open windows while one is shown.
 - Pause and quit bring every window back on screen, parked ones included. Resume puts parked
   windows back on their workspaces. Workspaces are not kept after quitting: the next start puts
   every window on workspace 1.
-- ktwm prints `monitor M shows workspace N` when a monitor switches; there is no on-screen
-  indicator.
+- The [workspace bar](#workspace-bar) shows which workspace each monitor shows, and ktwm prints
+  `monitor M shows workspace N` when a monitor switches.
 
 While any window is parked, ktwm keeps a recovery file so a crash cannot strand it off-screen; see
 [Recovery](recovery.md).
+
+## Workspace bar
+
+Each monitor has a thin bar (24 px at 100% scaling, scaled with the monitor's DPI) across the top
+of its work area. Tiled windows start one gap below it.
+
+```text
+ [2]  4  7
+```
+
+- It lists the workspace the monitor shows (white on blue) and every other workspace that holds
+  windows (grey), in number order. A workspace holds windows when it has tiled or parked windows,
+  or a minimized or maximized one that will return to it; floating windows do not count. At
+  startup it reads just `1`.
+- It is display only: clicking it does nothing and never takes focus. It has no taskbar button
+  and is not in `Alt+Tab`.
+- It is not always on top: a window you maximize, a full-screen app, or a floating window can
+  cover it.
+- Pause hides it, resume shows it again, and quit removes it. It shows numbers only, never window
+  titles.
 
 ## CLI
 
 | Command | What it does |
 | --- | --- |
 | `ktwm` | Start tiling |
-| `ktwm --dry-run` | Run normally, but print the rects it would apply instead of moving windows |
+| `ktwm --dry-run` | Run normally, but print the rects it would apply instead of moving windows (the workspace bar is still shown) |
 | `ktwm --exit-after <secs>` | Quit (and restore) on its own after `secs` seconds; used by live tests |
 | `ktwm list` | Print the monitors, then every visible top-level window (topmost first) with its monitor (`off` when it is on none, such as a parked window) and what startup would do with it: `tile`, `tile (unmaximize)`, `float (reason)`, or `ignore (reason)`. Read-only |
 | `ktwm list --rects` | Same, plus each window's visible frame as `x,y wxh` |

@@ -49,6 +49,8 @@ Optionally copy it somewhere stable, such as `$env:LOCALAPPDATA\Programs\ktwm\kt
 Workspaces are per monitor and need no setup: all windows start on workspace 1. Windows on hidden
 workspaces are parked off-screen but stay in the taskbar and `Alt+Tab`; activating one shows its
 workspace.
+A thin bar at the top of each monitor lists the workspace it shows (highlighted) and the other
+workspaces that hold windows; tiles start below it. It is display only.
 
 CLI: `ktwm list` (how each window is classified, read-only; `off` = on no monitor), `ktwm --dry-run`
 (print rects instead of moving), `ktwm --exit-after <secs>`, `ktwm recover` (after a crash).
@@ -76,8 +78,8 @@ Remove `ktwm.lnk` from that folder to stop it starting.
 - **Hotkeys do nothing**: another app registered the same `Alt+Shift+<key>` (ktwm printed it at
   startup), or ktwm is paused (`Alt+Shift+P`).
 - **Windows keep jumping around**: another window manager is running; quit it.
-- **A window vanished**: it is probably on another workspace. Click its taskbar button or `Alt+Tab`
-  to it, and ktwm shows its workspace.
+- **A window vanished**: it is probably on another workspace (the bar lists the ones that hold
+  windows). Click its taskbar button or `Alt+Tab` to it, and ktwm shows its workspace.
 - **Gaps or overlaps around one app**: some apps draw their own frame. Apps with a minimum size get
   room for it (ktwm prints `will not shrink below`), unless the minimums cannot all fit on the
   monitor. Report the executable and class from `ktwm list` (never the window title).

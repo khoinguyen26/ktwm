@@ -514,6 +514,44 @@ fn work_area_changes_keep_the_shown_workspace() {
     assert_eq!(model.parked(), ws(&[1, 2, 3]));
 }
 
+#[test]
+fn occupied_lists_workspaces_with_tiled_or_parked_windows() {
+    let mut model = three();
+    assert_eq!(model.occupied(M1), vec![n(1)]);
+    assert!(model.occupied(M2).is_empty());
+    model.send(w(3), n(7));
+    model.show(M1, n(4));
+    assert_eq!(model.occupied(M1), vec![n(1), n(7)]);
+    assert!(model.occupied(MonitorId(99)).is_empty());
+}
+
+#[test]
+fn occupied_follows_windows_closing() {
+    let mut model = three();
+    model.send(w(3), n(2));
+    model.remove(w(3));
+    assert_eq!(model.occupied(M1), vec![n(1)]);
+}
+
+#[test]
+fn occupied_counts_suspended_but_not_floating_windows() {
+    let mut model = three();
+    model.send(w(2), n(5));
+    model.send(w(3), n(6));
+    model.suspend(w(2));
+    model.toggle_float(w(3), M1);
+    assert_eq!(model.occupied(M1), vec![n(1), n(5)]);
+}
+
+#[test]
+fn occupied_follows_an_unplugged_monitor() {
+    let mut model = three();
+    model.add(w(5), M2);
+    model.send(w(5), n(3));
+    model.set_monitors(&[(M1, LEFT)]);
+    assert_eq!(model.occupied(M1), vec![n(1), n(3)]);
+}
+
 // monitors
 
 #[test]

@@ -5,6 +5,7 @@ use windows::Win32::Graphics::Gdi::{
     EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO,
     MonitorFromPoint,
 };
+use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, MONITORINFOF_PRIMARY};
 use windows::core::BOOL;
 
@@ -18,8 +19,10 @@ pub struct Monitor {
     pub primary: bool,
     /// The whole screen.
     pub bounds: Rect,
-    /// The screen minus the taskbar: the area to tile.
+    /// The screen minus the taskbar: the workspace bar and the tiles below it.
     pub work_area: Rect,
+    /// Effective DPI (96 at 100% scaling); 0 if Windows did not say.
+    pub dpi: u32,
 }
 
 /// The monitor under the mouse pointer (the nearest one if the pointer cannot be read).
@@ -79,5 +82,19 @@ fn info(handle: HMONITOR) -> Option<Monitor> {
         primary: mi.dwFlags & MONITORINFOF_PRIMARY != 0,
         bounds: rect(mi.rcMonitor),
         work_area: rect(mi.rcWork),
+        dpi: dpi(handle),
     })
+}
+
+/// The monitor's effective DPI, or 0 when it cannot be read.
+fn dpi(handle: HMONITOR) -> u32 {
+    let (mut x, mut y) = (0, 0);
+    // SAFETY: writes two u32s into locals; the handle came from EnumDisplayMonitors.
+    match unsafe { GetDpiForMonitor(handle, MDT_EFFECTIVE_DPI, &raw mut x, &raw mut y) } {
+        Ok(()) => x,
+        Err(err) => {
+            eprintln!("ktwm: GetDpiForMonitor failed: {}", err.message());
+            0
+        }
+    }
 }

@@ -5,11 +5,13 @@ use std::collections::{HashMap, HashSet};
 
 use windows::Win32::Foundation::HWND;
 
+use super::bar::Bars;
 use super::hooks::Pending;
 use super::monitors::{Monitor, monitor_at_cursor, monitors};
 use super::place::{self, Placed};
 use super::window::{exe_of, frame_of, inspect_window, is_alive, monitor_of_window, scan};
 use super::{set_timer, timer};
+use crate::engine::bar::{height_for_dpi, labels, split};
 use crate::engine::{
     Command, Context, Decision, FloatToggle, LayoutParams, Model, MonitorId, Rect, Seen, Size,
     WindowId, Workspace, classify, parking_spot,
@@ -32,6 +34,8 @@ pub struct Runtime {
     window: HWND,
     model: Model,
     monitors: Vec<Monitor>,
+    /// The workspace bar on each monitor.
+    bars: Bars,
     paused: bool,
     /// `--dry-run`: print placements instead of applying them.
     dry_run: bool,
@@ -55,6 +59,7 @@ impl Runtime {
             window,
             model: Model::new(LayoutParams::default()),
             monitors: Vec::new(),
+            bars: Bars::new(window),
             paused: false,
             dry_run,
             printed: HashMap::new(),
@@ -82,8 +87,16 @@ impl Runtime {
             return;
         }
         self.monitors = monitors();
-        let areas: Vec<_> = self.monitors.iter().map(|m| (m.id, m.work_area)).collect();
+        // Each work area is the bar on top and the tiles below it.
+        let mut areas = Vec::with_capacity(self.monitors.len());
+        let mut bars = Vec::with_capacity(self.monitors.len());
+        for m in &self.monitors {
+            let (bar, tiles) = split(m.work_area, height_for_dpi(m.dpi));
+            areas.push((m.id, tiles));
+            bars.push((m.id, bar, m.dpi));
+        }
         self.model.set_monitors(&areas);
+        self.bars.sync(&bars);
         // Learned again on the settle pass if they still hold (apps, zoom or DPI may change).
         self.model.forget_minimums();
         let seen: Vec<Seen> = scan(&self.monitors)
@@ -266,8 +279,20 @@ impl Runtime {
             return;
         }
         self.park_hidden();
+        self.update_bars();
         if moved && settle {
             set_timer(self.window, timer::SETTLE, timer::SETTLE_MS);
+        }
+    }
+
+    /// Shows each monitor's shown and occupied workspaces on its bar.
+    fn update_bars(&mut self) {
+        let inset = self.model.params().gap.max(0);
+        for m in &self.monitors {
+            if let Some(shown) = self.model.shown(m.id) {
+                let labels = labels(shown, &self.model.occupied(m.id));
+                self.bars.set_labels(m.id, &labels, inset);
+            }
         }
     }
 
@@ -434,6 +459,7 @@ impl Runtime {
             self.rescan();
         } else {
             let restored = place::restore_all();
+            self.bars.hide();
             self.printed.clear();
             self.printed_parked.clear();
             self.paused = true;

@@ -4,7 +4,7 @@ A small tiling window manager for Windows 11, written in Rust.
 
 ktwm arranges the normal app windows on each monitor: up to three in a **master/stack** layout (one
 large window on the left, the rest stacked on the right), four or more in **two rows** (2+2, 2+3,
-3+3, ...). Each monitor has nine workspaces. You drive it with `Alt+Shift` hotkeys. When you pause
+3+3, ...). Each monitor has nine workspaces, shown on a thin bar at its top. You drive it with `Alt+Shift` hotkeys. When you pause
 or quit, every window goes back where it was.
 
 > **Status: pre-MVP.** The docs describe the planned first version.
