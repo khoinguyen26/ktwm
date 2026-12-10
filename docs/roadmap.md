@@ -1,0 +1,85 @@
+# Roadmap
+
+Where ktwm stands, what comes next, and the decisions that shape it. Keep it current: update it in
+the same change as the work it describes. Scope limits live in [AGENTS.md](../AGENTS.md) › Scope;
+each feature's reasoning lives in its design note in [design/](design/).
+
+Last updated: 2026-12-10.
+
+## Done
+
+| Feature | Design note |
+| --- | --- |
+| Tiling: dwindle for 1–3 windows, a two-row grid from 4, dwindle at every count on `Alt+Shift+T`; maximized windows adopted at a scan; room for apps' minimum sizes | (in [controls.md](controls.md) › Layout) |
+| Nine workspaces per monitor, hidden by parking windows off-screen, with a recovery file and `ktwm recover` | [workspaces.md](design/workspaces.md) |
+| A display-only workspace bar on each monitor | [bar.md](design/bar.md) |
+| Monitors across sleep and replugging: a 10 s grace period for a monitor that drops out; windows given back when an unplugged monitor returns | [workspaces.md](design/workspaces.md), [limitations.md](limitations.md) |
+| A remote workspace (`Alt+Shift+0`) where Remote Desktop and Hyper-V sessions float | [remote-workspace.md](design/remote-workspace.md) |
+| App rules in `%APPDATA%\ktwm\config.toml`: route an app to a workspace, or float it | [rules.md](design/rules.md) |
+| Running without a console: `ktwmw.exe`, a tray icon (pause/resume, quit), message boxes for errors to act on | [tray.md](design/tray.md) |
+
+## Hardening (2026-12-09 and 2026-12-10)
+
+The core was live-tested against events nobody had tried with workspaces and the bar:
+
+| Scenario | Result |
+| --- | --- |
+| `Win+D` / show desktop | Fixed (parked windows lost their workspace; layout order after minimize/restore; restore growing windows across DPI) |
+| Explorer restart | Fixed (focus handed to a parked window switched workspaces) |
+| Display-scale change while running | Passed, no change |
+| Sleep and resume | Fixed, except one known case: a window *shown* on a secondary monitor can land tiled on the primary after wake (accepted; [limitations.md](limitations.md)) |
+| Unplug and replug a monitor | Fixed: windows go back to it when it returns |
+| Crash safety (kill ktwm with windows parked, then `ktwm recover` or a restart) | Passed |
+| Remote Desktop into the machine running ktwm | Not run: needs a second machine |
+
+## Open checks
+
+Live checks still owed by finished features:
+
+- Sign in with the Startup shortcut to `ktwmw.exe` ([tray.md](design/tray.md)).
+- App rules with the apps that motivated them, Teams (`ms-teams.exe`) and the new Outlook
+  (`olk.exe`); the live runs used Notepad and Explorer in their place ([rules.md](design/rules.md)).
+- Remote sessions parked from a secondary monitor ([remote-workspace.md](design/remote-workspace.md)).
+- The Remote Desktop hardening run above.
+- The icon has no 20 or 40 px image, so the tray icon at 125% is scaled down from 24 px; adding
+  them is a file swap in `assets/ktwm.ico`.
+
+## Next, in order
+
+Each feature starts with a design note in [design/](design/) that the user accepts before code.
+
+1. **Move and focus across monitors**: send the focused window to another monitor, and move focus
+   between monitors, by hotkey. The user's top pick. It also unblocks rules that name a monitor,
+   deferred until now ([rules.md](design/rules.md), decision 3).
+2. Then, in no fixed order, each needing a discussion first because AGENTS.md lists it out of
+   scope or it changes an invariant:
+   - **Monocle**: one window fills the monitor (a third layout).
+   - **Remembered workspaces**: which window was on which workspace, kept across restarts. Writing
+     that to disk changes the rule that the recovery file is the only state ktwm writes.
+   - **Clickable bar**: switch workspaces by clicking the bar ("any UI beyond the workspace bar
+     (clicks...)" is out of scope today).
+
+## Decisions that shape future work
+
+- **Remote sessions capture hotkeys by design.** A focused Remote Desktop or Hyper-V session with
+  its keyboard set to the remote machine swallows ktwm's hotkeys; the user clicks elsewhere to get
+  them back. No workarounds (such as a low-level keyboard hook) for this. Showing the remote
+  workspace focuses a session.
+- **`REMOTE_APPS` stays at `mstsc.exe` and `vmconnect.exe`**, extended only after a discussion.
+- **Rules**: match executable and class, never titles; a `workspace` rule routes only an app's
+  first window unless `windows = "all"`; a window routed to a hidden workspace is parked quietly.
+- **No log without a console.** `ktwmw.exe` writes nothing; errors to act on go to a message box;
+  for diagnostics, run `ktwm.exe` in a terminal.
+- **ktwm never creates its own startup entry**: the Startup-folder shortcut is documented, and the
+  user makes it.
+- **Dependencies**: `windows`, `serde`, `toml`. The icon is compiled by `build.rs` without
+  `rc.exe` or a new crate. Ask before adding any other.
+
+## How work happens
+
+- A design note first for anything user-visible, then a feature branch. `main` is protected: the
+  user merges, through a pull request on GitHub.
+- `scripts/check.ps1` before calling a change done.
+- Live runs follow the `live-window-test` skill: the user agrees first, disposable windows,
+  `--exit-after`, and a before/after `ktwm list --rects` comparison. Results go into the design
+  note's "Live test" section.

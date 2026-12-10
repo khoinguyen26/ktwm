@@ -53,6 +53,7 @@ start ktwm with Windows, put a shortcut to `ktwmw.exe` in your Startup folder; s
 - [Known limitations](docs/limitations.md)
 - [Security and privacy](docs/security-and-privacy.md)
 - [Development](docs/development.md)
+- [Roadmap](docs/roadmap.md): what is done and what comes next
 
 Contributors and agents: read [AGENTS.md](AGENTS.md) first.
 

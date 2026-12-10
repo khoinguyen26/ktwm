@@ -25,6 +25,8 @@ adapted to Win32 and kept deliberately small.
 
 ## Working Here
 
+- Read `docs/roadmap.md` first: what is done, what comes next, the live checks still owed, and the
+  decisions that shape future work. Update it in the same change as the work it describes.
 - Run `scripts/check.ps1` before calling a change done, and say that you ran it.
 - Running ktwm moves the user's real windows. Follow the `live-window-test` skill
   (`.claude/skills/live-window-test/SKILL.md`) before launching anything that applies window
