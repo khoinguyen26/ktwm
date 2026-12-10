@@ -10,9 +10,9 @@ use windows::Win32::System::Console::{CTRL_BREAK_EVENT, CTRL_C_EVENT, SetConsole
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, KillTimer, MSG,
-    PostMessageW, PostQuitMessage, RegisterClassExW, SPI_SETWORKAREA, TranslateMessage, WM_APP,
-    WM_DISPLAYCHANGE, WM_ENDSESSION, WM_HOTKEY, WM_QUERYENDSESSION, WM_SETTINGCHANGE, WM_TIMER,
-    WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_POPUP,
+    PBT_APMRESUMEAUTOMATIC, PostMessageW, PostQuitMessage, RegisterClassExW, SPI_SETWORKAREA,
+    TranslateMessage, WM_APP, WM_DISPLAYCHANGE, WM_ENDSESSION, WM_HOTKEY, WM_POWERBROADCAST,
+    WM_QUERYENDSESSION, WM_SETTINGCHANGE, WM_TIMER, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::{BOOL, w};
 
@@ -194,6 +194,16 @@ unsafe extern "system" fn window_proc(
         }
         WM_TIMER => on_timer(window, wparam.0),
         WM_DISPLAYCHANGE => set_timer(window, timer::DISPLAY, timer::DISPLAY_MS),
+        WM_POWERBROADCAST if wparam.0 == PBT_APMRESUMEAUTOMATIC as usize => {
+            // Back from sleep: timers count the time asleep, so a monitor that dropped out on the
+            // way down gets its grace period afresh; monitors may have changed, so re-scan.
+            if with_runtime(|rt| rt.waiting_for_monitor()) == Some(true) {
+                set_timer(window, timer::DETACH, timer::DETACH_MS);
+            }
+            set_timer(window, timer::DISPLAY, timer::DISPLAY_MS);
+            // SAFETY: the default procedure answers the broadcast.
+            return unsafe { DefWindowProcW(window, msg, wparam, lparam) };
+        }
         WM_SETTINGCHANGE if wparam.0 == SPI_SETWORKAREA.0 as usize => {
             set_timer(window, timer::DISPLAY, timer::DISPLAY_MS);
         }
@@ -218,6 +228,8 @@ fn on_timer(window: HWND, id: usize) {
         timer::DEBOUNCE => with_runtime(|rt| rt.process(hooks::take_pending())),
         timer::SETTLE => with_runtime(Runtime::settle),
         timer::DISPLAY => with_runtime(Runtime::rescan),
+        timer::DETACH => with_runtime(Runtime::merge_detached),
+        timer::RETURN => with_runtime(Runtime::settle_returned),
         timer::EXIT => {
             eprintln!("ktwm: --exit-after reached");
             quit();

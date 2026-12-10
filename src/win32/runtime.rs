@@ -2,6 +2,7 @@
 //! windows. Lives on the main thread; reached only from the hidden window's procedure.
 
 use std::collections::{HashMap, HashSet};
+use std::time::Instant;
 
 use windows::Win32::Foundation::HWND;
 
@@ -9,12 +10,12 @@ use super::bar::Bars;
 use super::hooks::Pending;
 use super::monitors::{Monitor, monitor_at_cursor, monitors};
 use super::place::{self, Placed};
-use super::window::{exe_of, frame_of, inspect_window, is_alive, monitor_of_window, scan};
+use super::window::{Scanned, exe_of, frame_of, inspect_window, is_alive, monitor_of_window, scan};
 use super::{set_timer, timer};
 use crate::engine::bar::{height_for_dpi, labels, split};
 use crate::engine::{
-    Command, Context, Decision, FloatToggle, LayoutParams, Model, MonitorId, Rect, Seen, Size,
-    WindowId, Workspace, classify, parking_spot,
+    Command, Context, Decision, FloatToggle, FocusChange, LayoutParams, Model, MonitorId,
+    MonitorKey, Rect, Seen, Size, WindowId, Workspace, classify, off_screen, parking_spot,
 };
 use crate::list::format_rect;
 
@@ -45,6 +46,13 @@ pub struct Runtime {
     printed_parked: HashSet<WindowId>,
     /// The window that had focus when each workspace was last left, to focus it again on return.
     last_focus: HashMap<(MonitorId, Workspace), WindowId>,
+    /// When ktwm started, for the timestamps of the monitor log lines.
+    started: Instant,
+    /// The monitor list of the last rescan, to log when it changes.
+    last_monitors: Vec<MonitorId>,
+    /// The foreground window as of the last event or command: tells whether a new foreground
+    /// window was chosen by the user or by Windows (see [`FocusChange`]).
+    foreground: Option<WindowId>,
     /// Settle passes still allowed after the latest layout change.
     settles_left: u8,
     /// Windows the last settle pass found in place but bigger than their tile. A window counts
@@ -65,6 +73,9 @@ impl Runtime {
             printed: HashMap::new(),
             printed_parked: HashSet::new(),
             last_focus: HashMap::new(),
+            foreground: place::foreground(),
+            started: Instant::now(),
+            last_monitors: Vec::new(),
             settles_left: 0,
             oversized: HashSet::new(),
         }
@@ -86,16 +97,48 @@ impl Runtime {
         if self.paused {
             return;
         }
+        let before = self.homes();
         self.monitors = monitors();
+        let ids: Vec<MonitorId> = self.monitors.iter().map(|m| m.id).collect();
+        if ids != self.last_monitors && !self.last_monitors.is_empty() {
+            let list: Vec<String> = ids.iter().map(ToString::to_string).collect();
+            eprintln!("ktwm: [{}] monitors now: {}", self.clock(), list.join(", "));
+        }
+        self.last_monitors = ids;
         // Each work area is the bar on top, edge to edge, and the tiles below it.
         let mut areas = Vec::with_capacity(self.monitors.len());
         let mut strips = Vec::with_capacity(self.monitors.len());
         for m in &self.monitors {
             let (strip, tiles) = split(m.work_area, height_for_dpi(m.dpi));
-            areas.push((m.id, tiles));
+            areas.push((m.id, m.key, tiles));
             strips.push((m.id, strip, m.dpi));
         }
+        let waiting = self.model.has_detached();
+        let settling = self.model.has_returned();
         self.model.set_monitors(&areas);
+        if !settling && self.model.has_returned() && !(waiting && !self.model.has_detached()) {
+            eprintln!(
+                "ktwm: [{}] a monitor that was unplugged came back; its windows return to it",
+                self.clock()
+            );
+        }
+        if waiting && !self.model.has_detached() {
+            eprintln!(
+                "ktwm: [{}] the monitor came back; its windows return to it",
+                self.clock()
+            );
+        }
+        if self.model.has_returned() {
+            set_timer(self.window, timer::RETURN, timer::RETURN_MS);
+        }
+        if !waiting && self.model.has_detached() {
+            eprintln!(
+                "ktwm: [{}] a monitor went away; its windows wait {} s for it to come back",
+                self.clock(),
+                timer::DETACH_MS / 1000
+            );
+            set_timer(self.window, timer::DETACH, timer::DETACH_MS);
+        }
         self.bars.sync(&strips);
         // Learned again on the settle pass if they still hold (apps, zoom or DPI may change).
         self.model.forget_minimums();
@@ -103,15 +146,44 @@ impl Runtime {
             .into_iter()
             .map(|s| Seen {
                 window: s.id,
-                monitor: s.monitor,
+                monitor: self.seen_on(&s),
                 tileable: classify(&s.facts, Context::Scan) == Decision::Tile,
             })
             .collect();
         self.model.sync(&seen);
+        self.report_moves(&before, "scan");
         place::forget_closed();
         self.printed
             .retain(|w, _| seen.iter().any(|s| s.window == *w));
         self.apply(true);
+    }
+
+    /// Whether a monitor went away and its windows wait for it to come back.
+    pub fn waiting_for_monitor(&self) -> bool {
+        self.model.has_detached()
+    }
+
+    /// The monitors that came back have settled.
+    pub fn settle_returned(&mut self) {
+        if self.model.has_returned() {
+            eprintln!("ktwm: [{}] the returned monitor settled", self.clock());
+        }
+        self.model.settle_returned();
+    }
+
+    /// A monitor stayed away for the whole grace period: it was unplugged, so its windows join
+    /// the primary monitor's workspaces.
+    pub fn merge_detached(&mut self) {
+        let before = self.homes();
+        if !self.model.merge_detached() {
+            return;
+        }
+        eprintln!(
+            "ktwm: [{}] a monitor did not come back; its windows moved to the primary monitor",
+            self.clock()
+        );
+        self.report_moves(&before, "merge");
+        self.rescan();
     }
 
     /// Handles the window events collected since the last debounce.
@@ -119,12 +191,14 @@ impl Runtime {
         if self.paused {
             return;
         }
+        let before = self.homes();
         let mut changed = false;
         for (id, significant) in pending.windows {
             if significant || self.model.knows(id) {
                 changed |= self.update(id);
             }
         }
+        self.report_moves(&before, "event");
         if pending.foreground {
             changed |= self.follow_focus();
         }
@@ -147,35 +221,105 @@ impl Runtime {
             // ktwm's own parking moves it around; only a minimize or hide matters.
             return match classify(&window.facts, Context::Event) {
                 Decision::Tile => false,
-                _ => self.model.suspend(id),
+                _ => self.model.suspend(id, None),
             };
         }
+        let seen_on = self.seen_on(&window);
         match classify(&window.facts, Context::Event) {
-            Decision::Tile if self.model.is_tiled(id) => self.model.move_to(id, window.monitor),
-            Decision::Tile => self.model.add(id, window.monitor),
+            Decision::Tile if self.model.is_tiled(id) => {
+                seen_on.is_some_and(|monitor| self.model.move_to(id, monitor))
+            }
+            Decision::Tile => self.model.add(id, seen_on),
             // Minimized, maximized, hidden, cloaked...: keep its place for when it comes back.
-            _ => self.model.suspend(id),
+            _ => self.model.suspend(id, seen_on),
         }
     }
 
-    /// A parked window became the foreground window (`Alt+Tab`, a taskbar click, a window
-    /// restored from the taskbar): show its workspace. Reads the foreground window now rather
-    /// than trusting the event, which may predate a workspace switch.
+    /// Every known window's monitor, to report which ones changed monitor.
+    fn homes(&self) -> HashMap<WindowId, MonitorKey> {
+        self.model.homes().into_iter().collect()
+    }
+
+    /// Logs each known window whose monitor changed since `before` (`cause`: what changed it).
+    /// Windows that joined or left are not reported.
+    fn report_moves(&self, before: &HashMap<WindowId, MonitorKey>, cause: &str) {
+        for (window, monitor) in self.model.homes() {
+            if let Some(&was) = before.get(&window).filter(|&&was| was != monitor) {
+                let exe = exe_of(window).unwrap_or_else(|| "?".into());
+                eprintln!(
+                    "ktwm: [{}] {window} ({exe}) moved from monitor {} to {} ({cause})",
+                    self.clock(),
+                    self.monitor_label(was),
+                    self.monitor_label(monitor)
+                );
+            }
+        }
+    }
+
+    /// A monitor's number in `ktwm list`, or "gone" when it is not attached.
+    fn monitor_label(&self, key: MonitorKey) -> String {
+        match self.monitors.iter().find(|m| m.key == key) {
+            Some(m) => self.monitor_number(m.id).to_string(),
+            None => "gone".into(),
+        }
+    }
+
+    /// Seconds since ktwm started, for log lines that are compared with other logs.
+    fn clock(&self) -> String {
+        format!("+{:.1}s", self.started.elapsed().as_secs_f64())
+    }
+
+    /// The monitor a window is on, or `None` when it is on no monitor: parked, or minimized to
+    /// -32000,-32000. Windows names the nearest monitor then, which says nothing about where the
+    /// window belongs (`Win+D` restoring a parked window must not tile it on the primary monitor).
+    fn seen_on(&self, window: &Scanned) -> Option<MonitorId> {
+        let bounds: Vec<Rect> = self.monitors.iter().map(|m| m.bounds).collect();
+        (!off_screen(window.facts.frame, &bounds)).then_some(window.monitor)
+    }
+
+    /// A parked window became the foreground window. If the user put it there (`Alt+Tab`, a
+    /// taskbar click, restoring it from the taskbar), show its workspace. If Windows did, because
+    /// the focused window closed, hid or was minimized, keep the workspace and focus it again, so
+    /// typing never goes to an invisible window. Reads the foreground window now rather than
+    /// trusting the event, which may predate a workspace switch.
     fn follow_focus(&mut self) -> bool {
+        let previous = self.foreground;
         let Some(fg) = place::foreground() else {
             return false;
         };
-        let Some((monitor, workspace)) = self.model.workspace_of(fg) else {
-            return false;
-        };
-        if !self.model.show(monitor, workspace) {
+        self.foreground = Some(fg);
+        if previous == Some(fg) {
             return false;
         }
-        eprintln!(
-            "ktwm: monitor {} shows workspace {workspace} (focus moved there)",
-            self.monitor_number(monitor)
-        );
-        true
+        let change = match previous {
+            Some(p) if !self.on_screen(p) => FocusChange::Fallback,
+            _ => FocusChange::Moved,
+        };
+        if let Some((monitor, workspace)) = self.model.follow_focus(fg, change) {
+            eprintln!(
+                "ktwm: monitor {} shows workspace {workspace} (focus moved there)",
+                self.monitor_number(monitor)
+            );
+            return true;
+        }
+        if change == FocusChange::Fallback && self.model.is_parked(fg) {
+            let monitor = self.focused_monitor();
+            if let Some(shown) = self.model.shown(monitor) {
+                eprintln!(
+                    "ktwm: focus fell to parked {fg}; focusing workspace {shown} on monitor {}",
+                    self.monitor_number(monitor)
+                );
+                self.focus_workspace(monitor, shown);
+                self.foreground = place::foreground();
+            }
+        }
+        false
+    }
+
+    /// Whether a window still exists, visible and not minimized.
+    fn on_screen(&self, id: WindowId) -> bool {
+        inspect_window(id, &self.monitors)
+            .is_some_and(|w| w.facts.visible && !w.facts.minimized && !w.facts.cloaked)
     }
 
     /// The settle pass, once moved windows have had time to react: learn the minimum size of
@@ -370,6 +514,8 @@ impl Runtime {
                 }
             }
         }
+        // ktwm's own focus changes may not come back as events (the hooks skip its process).
+        self.foreground = place::foreground();
         Flow::Continue
     }
 

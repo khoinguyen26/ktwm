@@ -8,7 +8,8 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use windows::Win32::Foundation::ERROR_ACCESS_DENIED;
+use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, HWND};
+use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
     GetForegroundWindow, GetShellWindow, GetWindowPlacement, IsHungAppWindow, IsWindow, IsZoomed,
     SET_WINDOW_POS_FLAGS, SW_RESTORE, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER,
@@ -248,8 +249,7 @@ fn restore(saved: &HashMap<WindowId, WINDOWPLACEMENT>) -> (usize, Vec<WindowId>)
             failed.push(id);
             continue;
         }
-        // SAFETY: passes a WINDOWPLACEMENT that GetWindowPlacement filled in for this window.
-        match unsafe { SetWindowPlacement(handle, &raw const *placement) } {
+        match set_placement(handle, placement) {
             Ok(()) => restored += 1,
             Err(err) => {
                 eprintln!("ktwm: could not restore {id}: {}", err.message());
@@ -258,6 +258,32 @@ fn restore(saved: &HashMap<WindowId, WINDOWPLACEMENT>) -> (usize, Vec<WindowId>)
         }
     }
     (restored, failed)
+}
+
+/// `SetWindowPlacement` with the recorded placement, shown with
+/// [`SavedPlacement::restore_show`](crate::engine::SavedPlacement::restore_show) (never
+/// activating, never a command Windows may swap for ktwm's own startup state), and applied a
+/// second time when it moved the window to a monitor of another DPI. The app rescales itself on `WM_DPICHANGED` during the first call (a Notepad parked from a
+/// 125% monitor via a 100% one came back 25% too wide); the second, at the new DPI already, sets
+/// the recorded size exactly. Waits for the window's thread: check `IsHungAppWindow` first.
+pub(super) fn set_placement(
+    handle: HWND,
+    placement: &WINDOWPLACEMENT,
+) -> windows::core::Result<()> {
+    let placement = &WINDOWPLACEMENT {
+        showCmd: to_saved(placement).restore_show(),
+        ..*placement
+    };
+    // SAFETY: reads window state only; a stale handle returns 0.
+    let before = unsafe { GetDpiForWindow(handle) };
+    // SAFETY: passes a fully initialized WINDOWPLACEMENT with `length` set.
+    unsafe { SetWindowPlacement(handle, &raw const *placement) }?;
+    // SAFETY: as above.
+    if unsafe { GetDpiForWindow(handle) } != before {
+        // SAFETY: as above.
+        unsafe { SetWindowPlacement(handle, &raw const *placement) }?;
+    }
+    Ok(())
 }
 
 /// The window that has keyboard focus, if any.

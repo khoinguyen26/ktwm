@@ -1,6 +1,10 @@
 //! The tiling model: which windows are tiled on which monitor and workspace, in layout order, and
 //! which are floating. Pure state; the Win32 layer feeds it scans and events, applies the
 //! placements it returns, and parks the windows of hidden workspaces off-screen.
+//!
+//! A window the user minimizes or maximizes is *suspended*: it stays in its workspace's list, so
+//! it keeps its place however many others leave and come back (`Win+D` minimizes them all), but
+//! the layout, focus cycling and parking skip it until it is restored.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -10,6 +14,8 @@ use super::geometry::{Rect, Size};
 use super::layout::{LayoutParams, tile};
 use super::workspace::{WORKSPACES, Workspace};
 
+mod dock;
+
 /// A top-level window: an `HWND`'s value. Only `src/win32/` converts between the two.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct WindowId(pub isize);
@@ -17,6 +23,11 @@ pub struct WindowId(pub isize);
 /// A display monitor: an `HMONITOR`'s value.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct MonitorId(pub isize);
+
+/// What identifies a monitor across sleep and reconnects, when its `MonitorId` may change: a
+/// hash of its device name (`\\.\DISPLAY2`).
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct MonitorKey(pub u64);
 
 impl fmt::Display for WindowId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -41,9 +52,22 @@ pub struct Placement {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Seen {
     pub window: WindowId,
-    pub monitor: MonitorId,
+    /// The monitor the window is on; `None` when it is on no monitor (parked past the edge, or
+    /// minimized to -32000,-32000), where Windows would only name the nearest one.
+    pub monitor: Option<MonitorId>,
     /// Classified [`Decision::Tile`](super::classify::Decision::Tile).
     pub tileable: bool,
+}
+
+/// How focus reached a window, judged by the window that had it before.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FocusChange {
+    /// The previous foreground window is still on screen: the user moved focus (a click,
+    /// `Alt+Tab`, the taskbar).
+    Moved,
+    /// The previous foreground window closed, hid or was minimized (or Explorer, owner of the
+    /// focused desktop, restarted): Windows picked the next window in z-order on its own.
+    Fallback,
 }
 
 /// What [`Model::toggle_float`] did.
@@ -57,37 +81,45 @@ pub enum FloatToggle {
 #[derive(Clone, Debug)]
 struct Monitor {
     id: MonitorId,
+    key: MonitorKey,
     work_area: Rect,
-    /// Each workspace's windows in layout order: index 0 is the master.
+    /// Missing from the latest monitor list: kept, with its windows, in case it comes back (a
+    /// monitor drops out for a moment on wake from sleep), until [`Model::merge_detached`].
+    detached: bool,
+    /// Came back from detached, and not settled yet ([`Model::settle_returned`]): scans and events
+    /// see its windows wherever Windows moved them meanwhile, so they do not re-home them.
+    returned: bool,
+    /// Each workspace's windows in layout order, suspended ones included: index 0 is the master.
     workspaces: [Vec<WindowId>; WORKSPACES],
     /// The workspace on screen; the others' windows are parked.
     shown: Workspace,
 }
 
 impl Monitor {
-    fn new(id: MonitorId, work_area: Rect) -> Self {
+    fn new(id: MonitorId, key: MonitorKey, work_area: Rect) -> Self {
         Self {
             id,
+            key,
             work_area,
+            detached: false,
+            returned: false,
             workspaces: std::array::from_fn(|_| Vec::new()),
             shown: Workspace::FIRST,
         }
     }
-
-    fn shown_windows(&self) -> &[WindowId] {
-        &self.workspaces[self.shown.index()]
-    }
 }
 
-/// Where a window sat in the layout before it was suspended.
-#[derive(Clone, Copy, Debug)]
-struct Slot {
-    monitor: MonitorId,
-    workspace: Workspace,
-    index: usize,
+/// The windows of a monitor that was merged into another ([`Model::merge_detached`]), with the
+/// workspace each was on and the workspace it showed, for when it is plugged in again. A window
+/// leaves the record when the user moves it.
+#[derive(Clone, Debug)]
+struct Merged {
+    key: MonitorKey,
+    shown: Workspace,
+    windows: Vec<(WindowId, Workspace)>,
 }
 
-/// Where a tiled window is: indexes into `monitors`, the workspace, and the window list.
+/// Where a window is listed: indexes into `monitors`, the workspace, and the window list.
 #[derive(Clone, Copy, Debug)]
 struct Location {
     monitor: usize,
@@ -101,9 +133,14 @@ struct Location {
 pub struct Model {
     monitors: Vec<Monitor>,
     floating: HashMap<WindowId, FloatReason>,
-    suspended: HashMap<WindowId, Slot>,
+    /// Listed windows that are minimized or maximized: out of the layout, keeping their place.
+    /// With the monitor each was seen on when it left (`None` if on none: parked, or minimized to
+    /// -32000,-32000). Only a window seen on another monitor when it comes back was moved there.
+    suspended: HashMap<WindowId, Option<MonitorId>>,
     /// Minimum visible sizes learned from apps that refused to shrink to their tile.
     minimums: HashMap<WindowId, Size>,
+    /// Monitors merged away, newest last, for giving their windows back.
+    merged: Vec<Merged>,
     params: LayoutParams,
 }
 
@@ -121,97 +158,72 @@ impl Model {
         self.params
     }
 
-    /// Replaces the monitor list (startup, display or taskbar changes) with `(id, work area)`
-    /// pairs. Monitors that remain keep their workspaces; each workspace of a monitor that went
-    /// away joins the end of the same-numbered workspace of the first monitor, so pass the
-    /// primary monitor first. New monitors start on workspace 1, empty. An empty list is ignored.
-    pub fn set_monitors(&mut self, monitors: &[(MonitorId, Rect)]) {
-        if monitors.is_empty() {
-            return;
-        }
-        let mut old = std::mem::take(&mut self.monitors);
-        self.monitors = monitors
-            .iter()
-            .map(
-                |&(id, work_area)| match old.iter().position(|m| m.id == id) {
-                    Some(i) => Monitor {
-                        work_area,
-                        ..old.swap_remove(i)
-                    },
-                    None => Monitor::new(id, work_area),
-                },
-            )
-            .collect();
-        if let Some(first) = self.monitors.first_mut() {
-            for orphan in old {
-                for (target, windows) in first.workspaces.iter_mut().zip(orphan.workspaces) {
-                    target.extend(windows);
-                }
-            }
-        }
-    }
-
     /// The windows tiled on `monitor`'s shown workspace, master first.
     #[must_use]
-    pub fn tiled(&self, monitor: MonitorId) -> &[WindowId] {
-        self.monitors
-            .iter()
-            .find(|m| m.id == monitor)
-            .map_or(&[], Monitor::shown_windows)
+    pub fn tiled(&self, monitor: MonitorId) -> Vec<WindowId> {
+        self.attached(monitor)
+            .map_or_else(Vec::new, |m| self.active(&m.workspaces[m.shown.index()]))
     }
 
-    /// Whether `window` is tiled on any workspace, shown or parked.
+    /// Whether `window` is tiled on any workspace, shown or parked (not suspended).
     #[must_use]
     pub fn is_tiled(&self, window: WindowId) -> bool {
-        self.locate(window).is_some()
+        self.locate_tiled(window).is_some()
     }
 
     /// Whether `window` is tiled on a workspace that is not shown, so it belongs off-screen.
     #[must_use]
     pub fn is_parked(&self, window: WindowId) -> bool {
-        self.locate(window)
-            .is_some_and(|l| l.workspace != self.monitors[l.monitor].shown)
+        self.locate_tiled(window).is_some_and(|l| {
+            let m = &self.monitors[l.monitor];
+            !m.detached && l.workspace != m.shown
+        })
     }
 
-    /// Every window on a hidden workspace, monitor by monitor.
+    /// Every tiled window on a hidden workspace, monitor by monitor.
     #[must_use]
     pub fn parked(&self) -> Vec<WindowId> {
         self.monitors
             .iter()
+            .filter(|m| !m.detached)
             .flat_map(|m| {
                 Workspace::all()
                     .filter(|&ws| ws != m.shown)
-                    .flat_map(|ws| m.workspaces[ws.index()].iter().copied())
+                    .flat_map(|ws| self.active(&m.workspaces[ws.index()]))
             })
             .collect()
     }
 
-    /// The monitor a tiled window is on, whichever workspace holds it.
+    /// The monitor a tiled window is on, whichever workspace holds it; `None` while its monitor
+    /// is detached.
     #[must_use]
     pub fn monitor_of(&self, window: WindowId) -> Option<MonitorId> {
-        self.locate(window).map(|l| self.monitors[l.monitor].id)
+        self.locate_tiled(window)
+            .map(|l| &self.monitors[l.monitor])
+            .filter(|m| !m.detached)
+            .map(|m| m.id)
+    }
+
+    /// Whether `window` belongs to a detached monitor: it waits for the monitor to come back, and
+    /// wherever Windows moved it meanwhile does not change where it belongs.
+    #[must_use]
+    pub fn is_detached(&self, window: WindowId) -> bool {
+        self.locate(window)
+            .is_some_and(|l| self.monitors[l.monitor].detached)
     }
 
     /// The monitor and workspace that hold `window`: where it is tiled, or where a suspended
     /// (minimized or maximized) window will return.
     #[must_use]
     pub fn workspace_of(&self, window: WindowId) -> Option<(MonitorId, Workspace)> {
-        match self.locate(window) {
-            Some(l) => Some((self.monitors[l.monitor].id, l.workspace)),
-            None => self
-                .suspended
-                .get(&window)
-                .map(|slot| (slot.monitor, slot.workspace)),
-        }
+        self.locate(window)
+            .map(|l| (self.monitors[l.monitor].id, l.workspace))
     }
 
     /// The workspace `monitor` shows.
     #[must_use]
     pub fn shown(&self, monitor: MonitorId) -> Option<Workspace> {
-        self.monitors
-            .iter()
-            .find(|m| m.id == monitor)
-            .map(|m| m.shown)
+        self.attached(monitor).map(|m| m.shown)
     }
 
     /// The workspaces of `monitor` that hold windows, in order: tiled or parked ones, or a
@@ -219,24 +231,22 @@ impl Model {
     /// workspace.
     #[must_use]
     pub fn occupied(&self, monitor: MonitorId) -> Vec<Workspace> {
-        let Some(m) = self.monitors.iter().find(|m| m.id == monitor) else {
+        let Some(m) = self.attached(monitor) else {
             return Vec::new();
         };
         Workspace::all()
-            .filter(|&ws| {
-                !m.workspaces[ws.index()].is_empty()
-                    || self
-                        .suspended
-                        .values()
-                        .any(|slot| slot.monitor == monitor && slot.workspace == ws)
-            })
+            .filter(|&ws| !m.workspaces[ws.index()].is_empty())
             .collect()
     }
 
     /// Shows `workspace` on `monitor`: its windows are laid out and the previous workspace's
     /// windows become parked.
     pub fn show(&mut self, monitor: MonitorId, workspace: Workspace) -> bool {
-        match self.monitors.iter_mut().find(|m| m.id == monitor) {
+        match self
+            .monitors
+            .iter_mut()
+            .find(|m| m.id == monitor && !m.detached)
+        {
             Some(m) if m.shown != workspace => {
                 m.shown = workspace;
                 true
@@ -245,10 +255,26 @@ impl Model {
         }
     }
 
+    /// `window` became the foreground window. When the user moved focus to a window of a hidden
+    /// workspace, that workspace is shown and returned. When Windows fell back to it after the
+    /// focused window went away, nothing changes: the caller focuses the shown workspace again.
+    pub fn follow_focus(
+        &mut self,
+        window: WindowId,
+        change: FocusChange,
+    ) -> Option<(MonitorId, Workspace)> {
+        if change == FocusChange::Fallback {
+            return None;
+        }
+        let (monitor, workspace) = self.workspace_of(window)?;
+        self.show(monitor, workspace)
+            .then_some((monitor, workspace))
+    }
+
     /// Moves a tiled window to the end of `workspace` on the same monitor (parking it unless that
     /// workspace is shown).
     pub fn send(&mut self, window: WindowId, workspace: Workspace) -> bool {
-        let Some(l) = self.locate(window) else {
+        let Some(l) = self.locate_tiled(window) else {
             return false;
         };
         if l.workspace == workspace {
@@ -257,15 +283,14 @@ impl Model {
         let m = &mut self.monitors[l.monitor];
         m.workspaces[l.workspace.index()].remove(l.index);
         m.workspaces[workspace.index()].push(window);
+        self.forget_merged(window);
         true
     }
 
     /// Whether the model tracks `window` at all: tiled, floating, or suspended.
     #[must_use]
     pub fn knows(&self, window: WindowId) -> bool {
-        self.is_tiled(window)
-            || self.floating.contains_key(&window)
-            || self.suspended.contains_key(&window)
+        self.locate(window).is_some() || self.floating.contains_key(&window)
     }
 
     /// Why the model keeps `window` floating, if it does ([`FloatReason::User`] or
@@ -275,23 +300,37 @@ impl Model {
         self.floating.get(&window).copied()
     }
 
-    /// Tiles `window` on `monitor` unless it is already tiled, floating, or the monitor is
-    /// unknown. A window suspended on the same monitor returns to its old place and workspace;
-    /// any other joins the end of the shown workspace.
-    pub fn add(&mut self, window: WindowId, monitor: MonitorId) -> bool {
+    /// Tiles `window`, seen on `monitor` (`None`: on no monitor), unless it is already tiled or
+    /// floating. A suspended window comes back to its own place and workspace, unless it changed
+    /// monitor while suspended: it left seen on one monitor and comes back seen on another known
+    /// one (the user moved it while it was maximized); then it joins the end of that monitor's
+    /// shown workspace. Wherever Windows put a window that left from off-screen (parked, or
+    /// minimized; Windows restores those onto the primary monitor) says nothing. Any other window
+    /// joins the end of its monitor's shown workspace; one seen on no monitor, or on an unknown
+    /// one, is not tiled.
+    pub fn add(&mut self, window: WindowId, monitor: Option<MonitorId>) -> bool {
         if self.is_tiled(window) || self.floating.contains_key(&window) {
             return false;
         }
-        let Some(m) = self.monitors.iter_mut().find(|m| m.id == monitor) else {
-            return false;
-        };
-        let (workspace, index) = match self.suspended.remove(&window) {
-            Some(slot) if slot.monitor == monitor => (slot.workspace, slot.index),
-            _ => (m.shown, usize::MAX),
-        };
-        let windows = &mut m.workspaces[workspace.index()];
-        windows.insert(index.min(windows.len()), window);
-        true
+        if let Some(left_on) = self.suspended.remove(&window) {
+            match monitor {
+                Some(m)
+                    if left_on.is_some_and(|left| left != m)
+                        && !self.is_detached(window)
+                        && !self.on_returned(window)
+                        && self.has_monitor(m)
+                        && self.workspace_of(window).is_some_and(|(home, _)| home != m) =>
+                {
+                    self.take(window);
+                    self.push_shown(window, m);
+                    self.minimums.remove(&window);
+                    self.forget_merged(window);
+                }
+                _ => {}
+            }
+            return true;
+        }
+        monitor.is_some_and(|m| self.push_shown(window, m))
     }
 
     /// Forgets `window` entirely: it was destroyed.
@@ -299,32 +338,39 @@ impl Model {
         self.floating.remove(&window);
         self.suspended.remove(&window);
         self.minimums.remove(&window);
+        self.forget_merged(window);
         self.take(window).is_some()
     }
 
-    /// Takes `window` out of the layout but remembers its place, for a window the user minimized
-    /// or maximized. [`Model::add`] puts it back there.
-    pub fn suspend(&mut self, window: WindowId) -> bool {
-        match self.take(window) {
-            Some(slot) => {
-                self.suspended.insert(window, slot);
-                true
-            }
-            None => false,
-        }
+    /// Takes `window`, seen on `monitor` (`None`: on none), out of the layout but keeps its place,
+    /// for a window the user minimized or maximized, or that hid or was cloaked. [`Model::add`]
+    /// puts it back there.
+    pub fn suspend(&mut self, window: WindowId, monitor: Option<MonitorId>) -> bool {
+        let left_on = if self.is_parked(window) {
+            None
+        } else {
+            monitor
+        };
+        self.is_tiled(window) && self.suspended.insert(window, left_on).is_none()
     }
 
     /// Moves a tiled window to the end of another monitor's shown workspace (it was dragged
-    /// there). Its learned minimum size is dropped: the other monitor may scale it differently.
+    /// there). Refused while its monitor is detached or has just come back: then Windows moved
+    /// it, not the user. Its learned minimum size is dropped: the other monitor may scale it differently.
     pub fn move_to(&mut self, window: WindowId, monitor: MonitorId) -> bool {
-        if self.monitor_of(window) == Some(monitor)
-            || !self.monitors.iter().any(|m| m.id == monitor)
-            || self.take(window).is_none()
+        if !self.is_tiled(window)
+            || self.is_detached(window)
+            || self.on_returned(window)
+            || self.monitor_of(window) == Some(monitor)
+            || !self.has_monitor(monitor)
         {
             return false;
         }
+        self.take(window);
+        self.push_shown(window, monitor);
         self.minimums.remove(&window);
-        self.add(window, monitor)
+        self.forget_merged(window);
+        true
     }
 
     /// Records that `window` will not shrink below `size` (zero components add nothing). Only
@@ -351,7 +397,8 @@ impl Model {
     /// Brings the model in line with a full scan that lists **every** top-level window (startup,
     /// `Alt+Shift+R`, resume). Windows missing from the scan are forgotten; tiled windows that are
     /// no longer tileable are suspended; tileable windows are added in scan order, or moved when
-    /// they changed monitor. Parked windows keep their workspace wherever the scan saw them.
+    /// seen on another monitor (dragged there), except windows of a monitor that just came back
+    /// ([`Model::move_to`]). Parked windows keep their workspace wherever the scan saw them.
     /// Existing order is kept.
     pub fn sync(&mut self, seen: &[Seen]) -> bool {
         let alive: HashMap<WindowId, Seen> = seen.iter().map(|s| (s.window, *s)).collect();
@@ -366,16 +413,15 @@ impl Model {
             changed |= self.remove(window);
         }
         self.floating.retain(|w, _| alive.contains_key(w));
-        self.suspended.retain(|w, _| alive.contains_key(w));
         self.minimums.retain(|w, _| alive.contains_key(w));
 
         for s in seen {
             changed |= if !s.tileable {
-                self.suspend(s.window)
-            } else if self.is_parked(s.window) {
+                self.suspend(s.window, s.monitor)
+            } else if self.is_parked(s.window) || self.is_detached(s.window) {
                 false
             } else if self.is_tiled(s.window) {
-                self.move_to(s.window, s.monitor)
+                s.monitor.is_some_and(|m| self.move_to(s.window, m))
             } else {
                 self.add(s.window, s.monitor)
             };
@@ -384,9 +430,11 @@ impl Model {
     }
 
     /// `Alt+Shift+Space`: floats a tiled window, or tiles a window the user floated on
-    /// `monitor`. Windows floated for any other reason are left alone.
+    /// `monitor`. Windows floated for any other reason, and suspended ones, are left alone.
     pub fn toggle_float(&mut self, window: WindowId, monitor: MonitorId) -> FloatToggle {
-        if self.take(window).is_some() {
+        if self.is_tiled(window) {
+            self.take(window);
+            self.forget_merged(window);
             self.floating.insert(window, FloatReason::User);
             return FloatToggle::Floated;
         }
@@ -394,7 +442,7 @@ impl Model {
             return FloatToggle::Unchanged;
         }
         self.floating.remove(&window);
-        if self.add(window, monitor) {
+        if self.add(window, Some(monitor)) {
             FloatToggle::Tiled
         } else {
             self.floating.insert(window, FloatReason::User);
@@ -406,6 +454,7 @@ impl Model {
     /// it is not retried.
     pub fn mark_unmovable(&mut self, window: WindowId) -> bool {
         self.suspended.remove(&window);
+        self.forget_merged(window);
         self.floating.insert(window, FloatReason::Unmovable);
         self.take(window).is_some()
     }
@@ -425,16 +474,20 @@ impl Model {
     }
 
     /// `Alt+Shift+Enter`: swaps `focused` with the first window in layout order (the master, or
-    /// the top-left tile); that window swaps with the second.
+    /// the top-left tile); that window swaps with the second. Suspended windows keep their places.
     pub fn swap_with_master(&mut self, focused: WindowId) -> bool {
-        let Some(l) = self.locate(focused) else {
+        let Some(l) = self.locate_tiled(focused) else {
             return false;
         };
-        let windows = &mut self.monitors[l.monitor].workspaces[l.workspace.index()];
-        if windows.len() < 2 {
+        let windows = &self.monitors[l.monitor].workspaces[l.workspace.index()];
+        let active: Vec<usize> = (0..windows.len())
+            .filter(|&i| !self.suspended.contains_key(&windows[i]))
+            .collect();
+        let [first, second, ..] = active[..] else {
             return false;
-        }
-        windows.swap(0, if l.index == 0 { 1 } else { l.index });
+        };
+        let other = if l.index == first { second } else { l.index };
+        self.monitors[l.monitor].workspaces[l.workspace.index()].swap(first, other);
         true
     }
 
@@ -447,18 +500,20 @@ impl Model {
     }
 
     /// Where every window of the shown workspaces goes, monitor by monitor, in layout order,
-    /// honouring learned minimum sizes where they fit. Parked windows are not included.
+    /// honouring learned minimum sizes where they fit. Parked and suspended windows are not
+    /// included.
     #[must_use]
     pub fn layout(&self) -> Vec<Placement> {
         self.monitors
             .iter()
+            .filter(|m| !m.detached)
             .flat_map(|m| {
-                let windows = m.shown_windows();
+                let windows = self.active(&m.workspaces[m.shown.index()]);
                 let minimums: Vec<Size> = windows.iter().map(|&w| self.minimum(w)).collect();
                 tile(m.work_area, self.params, &minimums)
                     .into_iter()
                     .zip(windows)
-                    .map(|(rect, &window)| Placement { window, rect })
+                    .map(|(rect, window)| Placement { window, rect })
             })
             .collect()
     }
@@ -469,7 +524,16 @@ impl Model {
         changed
     }
 
-    /// Where a tiled window is, on any workspace.
+    /// The windows of a workspace list that are not suspended, in order.
+    fn active(&self, windows: &[WindowId]) -> Vec<WindowId> {
+        windows
+            .iter()
+            .copied()
+            .filter(|w| !self.suspended.contains_key(w))
+            .collect()
+    }
+
+    /// Where a window is listed, on any workspace, suspended or not.
     fn locate(&self, window: WindowId) -> Option<Location> {
         self.monitors.iter().enumerate().find_map(|(m, monitor)| {
             Workspace::all().find_map(|workspace| {
@@ -485,22 +549,53 @@ impl Model {
         })
     }
 
-    /// Removes a tiled window from its workspace and returns where it was.
-    fn take(&mut self, window: WindowId) -> Option<Slot> {
+    /// Where a tiled (listed, not suspended) window is.
+    fn locate_tiled(&self, window: WindowId) -> Option<Location> {
+        self.locate(window)
+            .filter(|_| !self.suspended.contains_key(&window))
+    }
+
+    /// Appends `window` to `monitor`'s shown workspace; `false` for an unknown monitor.
+    fn push_shown(&mut self, window: WindowId, monitor: MonitorId) -> bool {
+        let Some(m) = self
+            .monitors
+            .iter_mut()
+            .find(|m| m.id == monitor && !m.detached)
+        else {
+            return false;
+        };
+        m.workspaces[m.shown.index()].push(window);
+        true
+    }
+
+    fn has_monitor(&self, monitor: MonitorId) -> bool {
+        self.attached(monitor).is_some()
+    }
+
+    /// Whether `window` belongs to a monitor that just came back.
+    fn on_returned(&self, window: WindowId) -> bool {
+        self.locate(window)
+            .is_some_and(|l| self.monitors[l.monitor].returned)
+    }
+
+    /// The monitor with this id, unless it is detached.
+    fn attached(&self, monitor: MonitorId) -> Option<&Monitor> {
+        self.monitors
+            .iter()
+            .find(|m| m.id == monitor && !m.detached)
+    }
+
+    /// Removes a listed window from its workspace; returns where it was.
+    fn take(&mut self, window: WindowId) -> Option<Location> {
         let l = self.locate(window)?;
-        let monitor = &mut self.monitors[l.monitor];
-        monitor.workspaces[l.workspace.index()].remove(l.index);
-        Some(Slot {
-            monitor: monitor.id,
-            workspace: l.workspace,
-            index: l.index,
-        })
+        self.monitors[l.monitor].workspaces[l.workspace.index()].remove(l.index);
+        Some(l)
     }
 
     fn neighbor(&self, focused: WindowId, forward: bool) -> Option<WindowId> {
-        let l = self.locate(focused)?;
-        let i = l.index;
-        let windows = &self.monitors[l.monitor].workspaces[l.workspace.index()];
+        let l = self.locate_tiled(focused)?;
+        let windows = self.active(&self.monitors[l.monitor].workspaces[l.workspace.index()]);
+        let i = windows.iter().position(|&w| w == focused)?;
         let n = windows.len();
         if n < 2 {
             return None;

@@ -41,6 +41,15 @@ mod timer {
     pub const DISPLAY_MS: u32 = 500;
     /// `--exit-after`.
     pub const EXIT: usize = 4;
+    /// A monitor missing from a rescan may come back (on wake from sleep a DisplayPort monitor
+    /// drops out for a few seconds); after this long it counts as unplugged and its windows move
+    /// to the primary monitor.
+    pub const DETACH: usize = 5;
+    pub const DETACH_MS: u32 = 10_000;
+    /// After a monitor comes back, Windows keeps moving windows for a few seconds (displays
+    /// settle, apps rescale); its windows do not change monitor until this has passed.
+    pub const RETURN: usize = 6;
+    pub const RETURN_MS: u32 = 5_000;
 }
 
 /// Makes every coordinate ktwm reads or writes physical pixels. Call first, before any window

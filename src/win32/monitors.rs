@@ -3,19 +3,21 @@
 use windows::Win32::Foundation::{LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{
     EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO,
-    MonitorFromPoint,
+    MONITORINFOEXW, MonitorFromPoint,
 };
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, MONITORINFOF_PRIMARY};
 use windows::core::BOOL;
 
 use super::rect;
-use crate::engine::{MonitorId, Rect};
+use crate::engine::{MonitorId, MonitorKey, Rect};
 
 /// One display monitor.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Monitor {
     pub id: MonitorId,
+    /// Its device name (`\\.\DISPLAY2`), hashed: the same after sleep, when `id` may not be.
+    pub key: MonitorKey,
     pub primary: bool,
     /// The whole screen.
     pub bounds: Rect,
@@ -69,21 +71,38 @@ unsafe extern "system" fn collect(
 }
 
 fn info(handle: HMONITOR) -> Option<Monitor> {
-    let mut mi = MONITORINFO {
-        cbSize: size_of::<MONITORINFO>() as u32,
+    let mut ex = MONITORINFOEXW {
+        monitorInfo: MONITORINFO {
+            cbSize: size_of::<MONITORINFOEXW>() as u32,
+            ..Default::default()
+        },
         ..Default::default()
     };
-    // SAFETY: `mi` is a properly sized MONITORINFO with cbSize set, as the API requires.
-    if !unsafe { GetMonitorInfoW(handle, &raw mut mi) }.as_bool() {
+    // SAFETY: `ex` is a MONITORINFOEXW whose cbSize says so; it starts with a MONITORINFO, so the
+    // API may take a pointer to it as one and fill in the device name too.
+    if !unsafe { GetMonitorInfoW(handle, (&raw mut ex).cast()) }.as_bool() {
         return None;
     }
+    let mi = ex.monitorInfo;
     Some(Monitor {
         id: MonitorId(handle.0 as isize),
+        key: key_of(&ex.szDevice),
         primary: mi.dwFlags & MONITORINFOF_PRIMARY != 0,
         bounds: rect(mi.rcMonitor),
         work_area: rect(mi.rcWork),
         dpi: dpi(handle),
     })
+}
+
+/// A stable key from a device name: its FNV-1a hash, up to the first NUL.
+fn key_of(device: &[u16]) -> MonitorKey {
+    let hash = device
+        .iter()
+        .take_while(|&&c| c != 0)
+        .fold(0xcbf2_9ce4_8422_2325_u64, |h, &c| {
+            (h ^ u64::from(c)).wrapping_mul(0x0100_0000_01b3)
+        });
+    MonitorKey(hash)
 }
 
 /// The monitor's effective DPI, or 0 when it cannot be read.

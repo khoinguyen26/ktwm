@@ -23,5 +23,8 @@ ktwm is a minimal, pre-MVP tiling window manager:
 - **Elevated windows** are floated unless ktwm itself runs as administrator.
 - **Window order is not remembered**: after a restart, windows are tiled in the order Windows lists
   them.
+- **Sleep can move a window to the primary monitor**: when a monitor flickers off and on during
+  wake, its workspaces and parked windows stay with it, but a window shown on it may end up tiled
+  on the primary monitor. Move it back by dragging it, or with `Win+Shift+Left`/`Right`.
 - **Focus changes can be refused**: Windows sometimes blocks `SetForegroundWindow`; the focus
   hotkeys may then flash the taskbar button instead of focusing.

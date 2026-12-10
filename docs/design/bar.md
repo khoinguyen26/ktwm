@@ -157,7 +157,7 @@ marked accepted.
 ## Risks to check live
 
 - `Win+D` (show desktop) and `Win+M`: whether the bar disappears with the other windows, and comes
-  back when they do.
+  back when they do. Checked live: the bar is not minimized and stays on screen, like the taskbar.
 - Explorer restarting, and the taskbar moving to another edge or auto-hiding: the work area
   changes and the bar should follow on the next re-scan.
 - Moving between monitors of different DPI, and changing the scale while ktwm runs.

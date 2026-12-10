@@ -107,6 +107,16 @@ SetWindowPos(hwnd, None, x, y, w, h,
 
 - Save with `GetWindowPlacement` (`WINDOWPLACEMENT` holds the normal rect and the show state,
   including maximized) when a window is first managed. Restore with `SetWindowPlacement`.
+- Never restore with `showCmd = SW_SHOWNORMAL`. Windows replaces a process's first
+  `SW_SHOWNORMAL` (or `SW_SHOWDEFAULT`) with the show state in its `STARTUPINFO`, and that applies
+  to ktwm's calls on *other* apps' windows: a ktwm started hidden (Task Scheduler,
+  `Start-Process -WindowStyle Hidden`) hid the first window it restored, one started from a
+  "Minimized" shortcut minimizes it. Use `SavedPlacement::restore_show`: `SW_SHOWNOACTIVATE`,
+  `SW_SHOWMINNOACTIVE`, or `SW_SHOWMAXIMIZED` (not replaced). It also keeps restore from activating
+  every window in turn.
+- A window that changed DPI while managed (moved through a monitor of another scale) rescales
+  itself on `WM_DPICHANGED` during `SetWindowPlacement`; apply the placement a second time when
+  `GetDpiForWindow` changed (`place::set_placement`).
 - `WINDOWPLACEMENT.rcNormalPosition` is in **workspace coordinates** (relative to the work area,
   not the screen) when the taskbar is on the top or left. Restoring with `SetWindowPlacement` round-
   trips correctly; do not mix it with `SetWindowPos` coordinates.

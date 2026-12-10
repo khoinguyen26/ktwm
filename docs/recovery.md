@@ -17,6 +17,9 @@ maximized:
 - `--exit-after` expiring
 - a panic inside ktwm (it restores, then exits)
 
+Restoring does not activate the windows, so focus stays where it was (maximizing has no
+non-activating form, so windows that were maximized take focus briefly).
+
 Windows that closed in the meantime are skipped. Windows that are not responding are skipped too;
 if one of them was parked, it stays in the recovery file.
 

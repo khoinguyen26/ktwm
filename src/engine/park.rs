@@ -20,6 +20,13 @@ pub fn off_screen(rect: Rect, monitors: &[Rect]) -> bool {
     !monitors.iter().any(|m| m.overlaps(rect))
 }
 
+/// `WINDOWPLACEMENT.showCmd` values (the Win32 `SW_*` numbers) that restoring deals with.
+pub const SW_SHOWNORMAL: u32 = 1;
+pub const SW_SHOWMINIMIZED: u32 = 2;
+pub const SW_SHOWMAXIMIZED: u32 = 3;
+pub const SW_SHOWNOACTIVATE: u32 = 4;
+pub const SW_SHOWMINNOACTIVE: u32 = 7;
+
 /// A window's `WINDOWPLACEMENT`, as plain numbers.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct SavedPlacement {
@@ -29,6 +36,22 @@ pub struct SavedPlacement {
     pub max: (i32, i32),
     /// The restored (normal) position.
     pub normal: Rect,
+}
+
+impl SavedPlacement {
+    /// The show command to restore with: the recorded state, without activating the window.
+    /// Never `SW_SHOWNORMAL`: Windows replaces a process's first `SW_SHOWNORMAL` with the show
+    /// state it was started with, so a ktwm started hidden (or from a "Minimized" shortcut) would
+    /// hide (or minimize) the first window it restores. Never `SW_HIDE` either. Maximizing has no
+    /// non-activating form; Windows does not replace it.
+    #[must_use]
+    pub const fn restore_show(&self) -> u32 {
+        match self.show {
+            SW_SHOWMAXIMIZED => SW_SHOWMAXIMIZED,
+            SW_SHOWMINIMIZED | SW_SHOWMINNOACTIVE => SW_SHOWMINNOACTIVE,
+            _ => SW_SHOWNOACTIVATE,
+        }
+    }
 }
 
 /// One line of the recovery file: a parked window, how to recognise it again, and where it was
@@ -132,7 +155,9 @@ fn clean(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        HEADER, ParkedRecord, SavedPlacement, from_file, off_screen, parking_spot, to_file,
+        HEADER, ParkedRecord, SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED, SW_SHOWMINNOACTIVE,
+        SW_SHOWNOACTIVATE, SW_SHOWNORMAL, SavedPlacement, from_file, off_screen, parking_spot,
+        to_file,
     };
     use crate::engine::{Rect, WindowId};
 
@@ -203,6 +228,30 @@ mod tests {
         let back = from_file(&to_file(std::slice::from_ref(&odd)));
         assert_eq!(back.len(), 1);
         assert_eq!(back[0].exe, "we ird  .exe");
+    }
+
+    /// Live runs 1-8: one window disappeared at nearly every other quit. ktwm had been started
+    /// hidden, and Windows replaced the first `SW_SHOWNORMAL` it passed to `SetWindowPlacement`
+    /// with the process's startup show state, `SW_HIDE` (a "Minimized" shortcut would minimize).
+    #[test]
+    fn restoring_never_hides_or_activates_a_normal_window() {
+        let shown = |show| {
+            SavedPlacement {
+                show,
+                ..SavedPlacement::default()
+            }
+            .restore_show()
+        };
+        assert_eq!(shown(SW_SHOWNORMAL), SW_SHOWNOACTIVATE);
+        assert_eq!(shown(SW_SHOWMINIMIZED), SW_SHOWMINNOACTIVE);
+        assert_eq!(
+            shown(SW_SHOWMAXIMIZED),
+            SW_SHOWMAXIMIZED,
+            "maximizing always activates"
+        );
+        for odd in [0, 5, 9, 10, 99] {
+            assert_eq!(shown(odd), SW_SHOWNOACTIVATE, "show command {odd}");
+        }
     }
 
     #[test]

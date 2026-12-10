@@ -53,10 +53,17 @@ Windows keep their order:
   there.
 - At startup, maximized windows are un-maximized and tiled.
 - A window you minimize or maximize while ktwm runs leaves the layout; restored, it returns to its
-  old place.
+  old place in its workspace, unless you moved it to another monitor meanwhile (a maximized
+  window, with `Win+Shift+Left` or `Win+Shift+Right`): then it joins that monitor's layout. `Win+D` (show desktop) minimizes every window, parked ones too;
+  pressing it again brings each back to its place, and the workspace bar stays on screen.
 - A window dragged to another monitor joins the end of that monitor's layout.
 - When a window closes, the rest close the gap.
-- When a monitor is unplugged, its windows join the end of the primary monitor's layout.
+- When a monitor goes away, ktwm waits 10 seconds for it to come back (monitors drop out for a
+  moment on wake from sleep), leaving its windows where Windows put them. If it comes back, its
+  windows return to it, workspaces and all; if not, they join the end of the primary monitor's
+  layout, each workspace with the same-numbered one. Plug it in again later (docking a laptop)
+  and those windows go back to it, on their old workspaces, except the ones you have moved to
+  another workspace or monitor, or floated, since.
 
 ## Workspaces
 
@@ -74,7 +81,9 @@ windows there or open windows while one is shown.
   of the monitors, so they are out of sight but still running. They keep their taskbar button and
   appear in `Alt+Tab`.
 - Activating a parked window (clicking its taskbar button, `Alt+Tab`, or restoring it from the
-  taskbar) shows its workspace on its monitor.
+  taskbar) shows its workspace on its monitor. When Windows hands focus to a parked window on its
+  own, because the focused window closed or was minimized, the workspace stays and ktwm focuses
+  a window on it instead.
 - Floating windows belong to no workspace and are never parked: a window you float with
   `Alt+Shift+Space` stays visible on every workspace.
 - A window dragged to another monitor joins that monitor's shown workspace. When a monitor is

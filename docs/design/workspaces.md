@@ -86,18 +86,28 @@ window would focus an invisible window. Windows' foreground lock already stops m
 stealing focus (they flash in the taskbar instead), so workspaces should not jump on their own;
 if one app turns out to, it can be floated.
 
+Windows itself moves focus when the focused window closes, hides or is minimized (or Explorer,
+which owns the focused desktop, restarts): it activates the next window in z-order, which may be a
+parked one. ktwm tells this apart by the window that had focus before: if it is still on screen,
+the user moved focus and the workspace follows; if not, Windows fell back, so the workspace stays
+and ktwm focuses it again (`Model::follow_focus`, `FocusChange`).
+
 ### Window rules
 
 | Event | Result |
 |---|---|
 | A window opens | Joins the shown workspace of the monitor it opens on (as today). |
 | A window closes | Leaves its workspace; if it was parked, also leaves the recovery file. |
-| Minimize / maximize while ktwm runs | As today: leaves the layout and keeps its slot in its workspace. |
+| Minimize / maximize while ktwm runs | As today: leaves the layout and keeps its slot in its workspace. The same for a window that hides or is cloaked (the lock screen). It returns to its slot unless it changed monitor while out (seen on one monitor when it left, on another when it returns): only the user moves a maximized window that way. |
+| `Win+D` (show desktop) and back | Windows minimizes every window, parked ones too, and restores them in its own order; each returns to its slot. Windows puts a parked window back on the primary monitor (its place is off-screen), so a window that was parked when it was minimized keeps its workspace wherever it reappears, and is parked again. |
 | Dragged to another monitor | Joins that monitor's shown workspace. |
 | Float (`Alt+Shift+Space`) | Floating windows belong to no workspace and are never parked. |
 | Moved to a workspace | Parked at once, unless it is the shown one; the layout closes the gap. |
-| Monitor unplugged | Its workspaces merge into the primary monitor's workspaces of the same number; windows on the primary monitor's shown workspace are tiled, the rest stay parked. |
-| Monitor plugged in | Starts with empty workspaces; parked windows are re-parked past the new virtual-screen edge. |
+| Monitor gone | Detached for 10 s: its workspaces are kept and its windows stay wherever Windows moved them (scans and events do not re-home them), because on wake from sleep a monitor drops out and comes back, sometimes with a new `HMONITOR`. |
+| Monitor still gone after 10 s | Unplugged: its workspaces merge into the primary monitor's workspaces of the same number; windows on the primary monitor's shown workspace are tiled, the rest stay parked. |
+| Monitor back | Recognized by its device name (`\\.\DISPLAY2`) or handle: it gets its workspaces back, shown workspace included, and its windows are laid out on it again. For 5 s, while displays settle and apps rescale, Windows' moves of its windows do not move them to another monitor. |
+| Unplugged monitor plugged in again | Recognized by its device name: the windows it had when it was merged go back to their workspaces on it, in their old order, and it shows the workspace it showed then. Windows the user moved since (sent to another workspace, dragged to another monitor, floated) stay where they are. Then the same 5 s settle period as above. |
+| New monitor plugged in | Starts with empty workspaces; parked windows are re-parked past the new virtual-screen edge. |
 | `Alt+Shift+R` | Re-scans windows on screen; parked windows keep their workspace. |
 
 ### Pause, quit and recovery

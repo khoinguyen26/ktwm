@@ -11,11 +11,12 @@ use std::path::PathBuf;
 use windows::Win32::Foundation::{POINT, RECT};
 use windows::Win32::UI::WindowsAndMessaging::{
     FindWindowW, IsHungAppWindow, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER,
-    SWP_NOZORDER, SetWindowPlacement, SetWindowPos, WINDOWPLACEMENT, WINDOWPLACEMENT_FLAGS,
+    SWP_NOZORDER, SetWindowPos, WINDOWPLACEMENT, WINDOWPLACEMENT_FLAGS,
 };
 use windows::core::{PCWSTR, w};
 
 use super::monitors::monitors;
+use super::place::set_placement;
 use super::window::{identity, is_alive, scan, window_rect};
 use super::{hwnd, rect};
 use crate::engine::park::{from_file, to_file};
@@ -147,8 +148,7 @@ fn restore_record(record: &ParkedRecord) -> bool {
         return false;
     }
     let placement = to_placement(&record.placement);
-    // SAFETY: passes a fully initialized WINDOWPLACEMENT with `length` set.
-    match unsafe { SetWindowPlacement(handle, &raw const placement) } {
+    match set_placement(handle, &placement) {
         Ok(()) => true,
         Err(err) => {
             eprintln!("ktwm: could not restore {id}: {}", err.message());
