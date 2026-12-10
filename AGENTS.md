@@ -12,11 +12,14 @@ adapted to Win32 and kept deliberately small.
   remote workspace where Remote Desktop and Hyper-V sessions float
   (`docs/design/remote-workspace.md`), driven by hotkeys, and always give windows back on pause,
   quit, or after a crash. Nothing more until that is solid.
+- App rules: the config file (`docs/configuration.md`, `docs/design/rules.md`) holds app rules
+  only: route an app's windows to a workspace, or float them. Rules match on executable and class,
+  never on titles, and never override the ignore rules or `owned`. The built-in `REMOTE_APPS`
+  list in `src/engine/classify.rs` stays at two apps, extended only after a discussion.
 - Out of scope for the MVP (do not add without discussing first): virtual-desktop integration, any
-  UI beyond the workspace bar (clicks, titles, widgets), animations, a config file, per-app rules
-  (the built-in `REMOTE_APPS` list in `src/engine/classify.rs` is the one exception: two apps,
-  extended only after a discussion), mouse-drag reordering, a tray icon beyond quit/pause,
-  auto-update.
+  UI beyond the workspace bar (clicks, titles, widgets), animations, other settings in the config
+  file (hotkeys, gap, ratio, bar), rules that pick a monitor, mouse-drag reordering, a tray icon
+  beyond quit/pause, auto-update.
 - Status: pre-MVP. `docs/` describe the planned MVP; code must match them, and they must be updated
   in the same change when the behavior differs.
 
@@ -101,8 +104,9 @@ adapted to Win32 and kept deliberately small.
 - Window titles are read only in memory (for example, to skip untitled helper windows). They never
   go into logs, `ktwm list` output, `--dry-run` output, test fixtures, or bug reports; identify
   windows by HWND, process executable name, and class name.
-- No network access, no telemetry. The only persisted state is the recovery file, which exists only
-  while windows are parked and never holds titles.
+- No network access, no telemetry. The only state ktwm writes is the recovery file, which exists
+  only while windows are parked and never holds titles. It reads the user's config file and never
+  writes it.
 - ktwm runs unelevated by default. Running as administrator to manage elevated windows is the
   user's explicit choice and must be documented, not automatic.
 
@@ -137,12 +141,13 @@ adapted to Win32 and kept deliberately small.
 
 - Errors: return `windows::core::Result` or a small error enum from `src/win32/`; log and skip a
   single bad window rather than aborting the loop.
-- Dependencies: `windows` (official Microsoft crate) is the only required one. Ask before adding
-  others; keep the `windows` feature list minimal.
+- Dependencies: `windows` (official Microsoft crate), plus `serde` and `toml` for the config file
+  (approved 2026-12-10). Ask before adding others; keep feature lists minimal.
 
 ## Documentation Rules
 
 - Update `README.md` and `docs/` in the same change whenever hotkeys, CLI flags, window
   eligibility, recovery behavior, privacy output, or compatibility change. Check every key and
   command against the source.
-- Add `docs/configuration.md` only when a config file actually exists.
+- `docs/configuration.md` documents every config key; update it with any change to the file's
+  format or to how rules apply.

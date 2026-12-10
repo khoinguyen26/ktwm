@@ -9,6 +9,7 @@ pub mod geometry;
 pub mod layout;
 pub mod model;
 pub mod park;
+pub mod rules;
 pub mod workspace;
 
 pub use bar::Label;
@@ -20,4 +21,5 @@ pub use model::{
     FloatToggle, FocusChange, Model, MonitorId, MonitorKey, Placement, Seen, WindowId,
 };
 pub use park::{ParkedRecord, SavedPlacement, off_screen, parking_spot};
+pub use rules::{Action, ConfigError, Route, Rule, RuleId, Rules};
 pub use workspace::{WORKSPACES, Workspace};

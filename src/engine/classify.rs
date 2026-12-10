@@ -5,6 +5,7 @@
 use std::fmt;
 
 use super::geometry::Rect;
+use super::rules::{Action, Rules};
 
 /// Window classes that belong to the Windows shell (desktop, taskbars, Start, Alt+Tab, Task View,
 /// Snap Layouts). Never touched.
@@ -98,6 +99,8 @@ pub enum FloatReason {
     /// A remote-session window ([`REMOTE_APPS`]) in its normal state: it floats on its monitor's
     /// remote workspace.
     Remote,
+    /// A `float = true` rule in the config file ([`Rules`]).
+    Rule,
     /// Floated with `Alt+Shift+Space`. Set by the model, never by [`classify`].
     User,
     /// Moving it failed (usually an elevated window). Set by the model, never by [`classify`].
@@ -137,6 +140,7 @@ impl FloatReason {
             Self::Fullscreen => "fullscreen",
             Self::NotResizable => "not-resizable",
             Self::Remote => "remote",
+            Self::Rule => "rule",
             Self::User => "user",
             Self::Unmovable => "unmovable",
         }
@@ -166,8 +170,11 @@ pub enum Context {
 }
 
 /// Classifies a window. The first matching rule wins: ignore rules, then float rules, then tile.
+/// The user's `rules` come after the ignore rules and `owned`, and before the built-in
+/// [`REMOTE_APPS`]: a float rule floats the window, and a workspace rule leaves it to the
+/// remaining rules, skipping the remote check (the user's rule replaces it).
 #[must_use]
-pub fn classify(facts: &WindowFacts, context: Context) -> Decision {
+pub fn classify(facts: &WindowFacts, context: Context, rules: &Rules) -> Decision {
     use Decision::{Float, Ignore, Tile};
 
     let ignore = if !facts.visible {
@@ -193,9 +200,12 @@ pub fn classify(facts: &WindowFacts, context: Context) -> Decision {
         return Ignore(reason);
     }
 
+    let rule = rules.find(facts).map(|(_, rule)| rule.action);
     if facts.owned && !facts.app_window {
         Float(FloatReason::Owned)
-    } else if is_remote(facts) {
+    } else if rule == Some(Action::Float) {
+        Float(FloatReason::Rule)
+    } else if rule.is_none() && is_remote(facts) {
         // Never adopted when maximized: un-maximizing would resize the remote screen.
         if facts.maximized {
             Float(FloatReason::Maximized)
@@ -237,10 +247,14 @@ fn is_fullscreen(facts: &WindowFacts) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        Context, Decision, FloatReason, IgnoreReason, SHELL_CLASSES, WindowFacts, classify,
-    };
+    use super::{Context, Decision, FloatReason, IgnoreReason, SHELL_CLASSES, WindowFacts};
     use crate::engine::Rect;
+    use crate::engine::rules::Rules;
+
+    /// Classifies with no rules, as without a config file.
+    fn classify(facts: &WindowFacts, context: Context) -> Decision {
+        super::classify(facts, context, &Rules::NONE)
+    }
 
     const MONITOR: Rect = Rect::new(0, 0, 1920, 1080);
 
@@ -507,8 +521,102 @@ mod tests {
         assert_eq!(both(&maximized), floated(FloatReason::Maximized));
     }
 
+    /// Classifies in both contexts with `rules`, checks they agree, and returns the decision.
+    fn with_rules(facts: &WindowFacts, rules: &str) -> Decision {
+        let rules = Rules::parse(rules).unwrap_or_else(|e| panic!("{e}"));
+        let scan = super::classify(facts, Context::Scan, &rules);
+        let event = super::classify(facts, Context::Event, &rules);
+        assert_eq!(scan, event, "contexts disagree");
+        scan
+    }
+
+    const FLOAT_NOTEPAD: &str = "version = 1\n[[rules]]\nexe = \"notepad.exe\"\nfloat = true\n";
+
+    fn notepad() -> WindowFacts {
+        WindowFacts {
+            exe: "Notepad.exe".into(),
+            ..app()
+        }
+    }
+
+    #[test]
+    fn a_float_rule_floats_the_app() {
+        assert_eq!(
+            with_rules(&notepad(), FLOAT_NOTEPAD),
+            floated(FloatReason::Rule)
+        );
+        assert_eq!(
+            with_rules(&app(), FLOAT_NOTEPAD),
+            Decision::Tile,
+            "another app"
+        );
+        let maximized = WindowFacts {
+            exe: "notepad.exe".into(),
+            ..maximized()
+        };
+        assert_eq!(
+            with_rules(&maximized, FLOAT_NOTEPAD),
+            floated(FloatReason::Rule)
+        );
+    }
+
+    #[test]
+    fn rules_never_override_the_ignore_rules_or_owned_dialogs() {
+        let tool = WindowFacts {
+            tool_window: true,
+            ..notepad()
+        };
+        assert_eq!(
+            with_rules(&tool, FLOAT_NOTEPAD),
+            ignored(IgnoreReason::ToolWindow)
+        );
+        let hidden = WindowFacts {
+            visible: false,
+            ..notepad()
+        };
+        assert_eq!(
+            with_rules(&hidden, FLOAT_NOTEPAD),
+            ignored(IgnoreReason::Hidden)
+        );
+        let dialog = WindowFacts {
+            owned: true,
+            ..notepad()
+        };
+        let route = "version = 1\n[[rules]]\nexe = \"notepad.exe\"\nworkspace = 3\n";
+        assert_eq!(
+            with_rules(&dialog, FLOAT_NOTEPAD),
+            floated(FloatReason::Owned)
+        );
+        assert_eq!(with_rules(&dialog, route), floated(FloatReason::Owned));
+    }
+
+    #[test]
+    fn a_workspace_rule_leaves_the_decision_alone() {
+        let route = "version = 1\n[[rules]]\nexe = \"notepad.exe\"\nworkspace = 3\n";
+        assert_eq!(with_rules(&notepad(), route), Decision::Tile);
+        let fixed = WindowFacts {
+            resizable: false,
+            ..notepad()
+        };
+        assert_eq!(
+            with_rules(&fixed, route),
+            floated(FloatReason::NotResizable)
+        );
+    }
+
+    #[test]
+    fn a_user_rule_replaces_the_built_in_remote_rule() {
+        let tile_rdp = "version = 1\n[[rules]]\nexe = \"mstsc.exe\"\nworkspace = 3\n";
+        assert_eq!(with_rules(&rdp(), tile_rdp), Decision::Tile);
+        let float_vm = "version = 1\n[[rules]]\nexe = \"vmconnect.exe\"\nfloat = true\n";
+        assert_eq!(with_rules(&vm(), float_vm), floated(FloatReason::Rule));
+        let other = "version = 1\n[[rules]]\nexe = \"vmconnect.exe\"\nfloat = true\n";
+        assert_eq!(with_rules(&rdp(), other), floated(FloatReason::Remote));
+    }
+
     #[test]
     fn decisions_print_as_list_shows_them() {
+        assert_eq!(floated(FloatReason::Rule).to_string(), "float (rule)");
         assert_eq!(floated(FloatReason::Remote).to_string(), "float (remote)");
         assert_eq!(Decision::Tile.to_string(), "tile");
         assert_eq!(

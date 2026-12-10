@@ -100,6 +100,8 @@ mod tests {
             monitor: Some(monitor),
             tileable: true,
             remote,
+            route: None,
+            floated: false,
         }
     }
 

@@ -15,7 +15,7 @@ registered, ktwm exits without moving any window.
 | `Alt+Shift+H` | Shrink the master area by 5% on every monitor (minimum 20%); affects monitors with 2–3 windows |
 | `Alt+Shift+L` | Grow the master area by 5% on every monitor (maximum 80%); affects monitors with 2–3 windows |
 | `Alt+Shift+Space` | Float the focused tiled window (it keeps its position), or tile a window you floated this way. Windows floated for another reason (dialogs, admin windows) stay floating, and so do windows on the remote workspace |
-| `Alt+Shift+R` | Re-scan windows and re-tile every monitor, un-maximizing and tiling maximized windows |
+| `Alt+Shift+R` | Read the [config file](configuration.md) again, then re-scan windows and re-tile every monitor, un-maximizing and tiling maximized windows |
 | `Alt+Shift+P` | Pause: restore every window and stop tiling. Press again to resume |
 | `Alt+Shift+Q` | Quit: restore every window, then exit |
 | `Alt+Shift+1` … `Alt+Shift+9` | Show workspace 1–9 on the focused monitor ([Workspaces](#workspaces)) |
@@ -53,7 +53,8 @@ Windows keep their order:
 
 - A new window joins the end of the layout on the monitor it opens on, in the workspace shown
   there. Remote Desktop and Hyper-V windows go to the [remote workspace](#remote-workspace)
-  instead.
+  instead, and an app with a `workspace` [rule](configuration.md) sends its first window to that
+  workspace.
 - At startup, maximized windows are un-maximized and tiled.
 - A window you minimize or maximize while ktwm runs leaves the layout; restored, it returns to its
   old place in its workspace, unless you moved it to another monitor meanwhile (a maximized
@@ -161,15 +162,20 @@ Tiled windows start one gap (8 px) below it, and its numbers sit in the middle.
 | `ktwm` | Start tiling |
 | `ktwm --dry-run` | Run normally, but print the rects it would apply instead of moving windows (the workspace bar is still shown) |
 | `ktwm --exit-after <secs>` | Quit (and restore) on its own after `secs` seconds; used by live tests |
+| `ktwm --config <path>` | Read app rules from `path` instead of `%APPDATA%\ktwm\config.toml` ([Configuration](configuration.md)). The file must exist |
 | `ktwm list` | Print the monitors, then every visible top-level window (topmost first) with its monitor (`off` when it is on none, such as a parked window) and what startup would do with it: `tile`, `tile (unmaximize)`, `float (reason)`, or `ignore (reason)`. Read-only |
 | `ktwm list --rects` | Same, plus each window's visible frame as `x,y wxh` |
 | `ktwm list --all` | Also list hidden windows (usually hundreds) |
+| `ktwm list --config <path>` | Match windows against the rules in `path` instead of the default config file |
+| `ktwm config check [<path>]` | Check the config file (or `path`) and print the rules it holds, or the error and its line. Moves nothing |
+| `ktwm config path` | Print where ktwm looks for the config file |
 | `ktwm recover` | After a crash: restore the windows listed in the recovery file, then move any other app window that is entirely off-screen onto the primary monitor. Refuses to run while ktwm is running ([Recovery](recovery.md)) |
 | `ktwm --help`, `ktwm --version` | Usage and version |
 
 `ktwm list` identifies windows by HWND, executable, and class name, never by title
 ([Security and privacy](security-and-privacy.md)). Monitors are numbered primary first, then
-left to right.
+left to right. When an [app rule](configuration.md) applies to a listed window, a `RULE` column
+shows its number.
 
 ```text
 HWND        DECISION          MON  EXE                 CLASS

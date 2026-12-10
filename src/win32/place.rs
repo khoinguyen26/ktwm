@@ -125,11 +125,15 @@ pub fn park(id: WindowId, spot: (i32, i32), monitors: &[Rect], floating: bool) -
     placed
 }
 
-/// Brings a parked window of a shown remote workspace back where it was when it was parked,
-/// position and size, or to `fallback` (keeping its size) when ktwm found it off-screen already.
-/// Then ktwm forgets its placement: the window floats wherever the user puts it, and pause and
-/// quit leave it there. A window that is not parked is left alone.
-pub fn return_parked(id: WindowId, fallback: (i32, i32)) -> Placed {
+/// Brings a parked window back where it was when it was parked, position and size, or to
+/// `fallback` (keeping its size) when ktwm found it off-screen already. A window that is not
+/// parked is left alone.
+///
+/// With `forget`, for a window of a shown remote workspace, ktwm then forgets its placement: the
+/// window floats wherever the user puts it, and pause and quit leave it there. Without, for a
+/// window that a float rule took off a hidden workspace, pause and quit still put it back where
+/// it was before ktwm first moved it.
+pub fn return_parked(id: WindowId, fallback: (i32, i32), forget: bool) -> Placed {
     if !PARKED.with(|p| p.borrow().contains_key(&id)) {
         return Placed::Unchanged;
     }
@@ -154,7 +158,9 @@ pub fn return_parked(id: WindowId, fallback: (i32, i32)) -> Placed {
     let placed = moved(result);
     if matches!(placed, Placed::Moved) {
         unpark(id);
-        ORIGINAL.with(|o| o.borrow_mut().remove(&id));
+        if forget {
+            ORIGINAL.with(|o| o.borrow_mut().remove(&id));
+        }
     }
     placed
 }

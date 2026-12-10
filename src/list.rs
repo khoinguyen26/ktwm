@@ -2,7 +2,10 @@
 //! classifies each one. Pure formatting; `main.rs` gathers the rows through `win32`. Windows are
 //! identified by handle, executable, and class name, never by title.
 
-use crate::engine::{Decision, IgnoreReason, Rect, WindowId};
+use std::path::PathBuf;
+
+use crate::cli::config_path;
+use crate::engine::{Decision, IgnoreReason, Rect, RuleId, WindowId};
 
 /// One monitor, in the order ktwm numbers them (primary first).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -26,25 +29,31 @@ pub struct Row {
     pub exe: Option<String>,
     pub class: String,
     pub frame: Rect,
+    /// The app rule from the config file that applies to the window, if any.
+    pub rule: Option<RuleId>,
 }
 
 /// `ktwm list` flags.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Options {
     /// `--rects`: add each window's visible frame.
     pub rects: bool,
     /// `--all`: include hidden windows (usually hundreds of them).
     pub all: bool,
+    /// `--config PATH`: match against this config file's rules instead of the default one.
+    pub config: Option<PathBuf>,
 }
 
 impl Options {
     /// Parses the arguments after `list`.
     pub fn parse(args: &[&str]) -> Result<Self, String> {
         let mut options = Self::default();
-        for arg in args {
+        let mut args = args.iter();
+        while let Some(arg) = args.next() {
             match *arg {
                 "--rects" => options.rects = true,
                 "--all" => options.all = true,
+                "--config" => options.config = Some(config_path(args.next().copied())?),
                 other => return Err(format!("unknown list option {other:?}")),
             }
         }
@@ -52,9 +61,10 @@ impl Options {
     }
 }
 
-/// The whole report: a monitor table, a window table (topmost first), and a summary line.
+/// The whole report: a monitor table, a window table (topmost first), and a summary line. The
+/// `RULE` column appears when an app rule applies to a shown window.
 #[must_use]
-pub fn render(monitors: &[MonitorRow], rows: &[Row], options: Options) -> String {
+pub fn render(monitors: &[MonitorRow], rows: &[Row], options: &Options) -> String {
     let mut out = String::new();
 
     let monitor_cells = monitors
@@ -72,7 +82,11 @@ pub fn render(monitors: &[MonitorRow], rows: &[Row], options: Options) -> String
         .iter()
         .filter(|r| options.all || r.decision != Decision::Ignore(IgnoreReason::Hidden))
         .collect();
+    let rules = shown.iter().any(|r| r.rule.is_some());
     let mut header = vec!["HWND", "DECISION", "MON", "EXE", "CLASS"];
+    if rules {
+        header.push("RULE");
+    }
     if options.rects {
         header.push("FRAME");
     }
@@ -86,6 +100,9 @@ pub fn render(monitors: &[MonitorRow], rows: &[Row], options: Options) -> String
                 r.exe.clone().unwrap_or_else(|| "?".into()),
                 r.class.clone(),
             ];
+            if rules {
+                cells.push(r.rule.map_or_else(|| "-".into(), |id| id.to_string()));
+            }
             if options.rects {
                 cells.push(format_rect(r.frame));
             }
@@ -152,8 +169,10 @@ fn table(header: &[&str], rows: Vec<Vec<String>>) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::{MonitorRow, Options, Row, format_rect, render};
-    use crate::engine::{Decision, FloatReason, IgnoreReason, Rect, WindowId};
+    use crate::engine::{Decision, FloatReason, IgnoreReason, Rect, RuleId, WindowId};
 
     fn row(id: isize, decision: Decision, exe: Option<&str>, class: &str) -> Row {
         Row {
@@ -164,6 +183,7 @@ mod tests {
             exe: exe.map(str::to_owned),
             class: class.into(),
             frame: Rect::new(0, 0, 800, 600),
+            rule: None,
         }
     }
 
@@ -219,14 +239,14 @@ HWND        DECISION        MON  EXE          CLASS
 
 3 shown: 1 tile, 1 float, 1 ignore. 1 hidden window not shown (--all lists them).
 ";
-        assert_eq!(render(&monitors, &rows, Options::default()), expected);
+        assert_eq!(render(&monitors, &rows, &Options::default()), expected);
     }
 
     #[test]
     fn maximized_windows_to_tile_are_marked() {
         let (monitors, mut rows) = sample();
         rows[0].maximized = true;
-        let out = render(&monitors, &rows, Options::default());
+        let out = render(&monitors, &rows, &Options::default());
         assert!(out.contains("0x00000010  tile (unmaximize)  1    notepad.exe"));
         assert!(out.contains("1 tile, 1 float"), "still counted as tile");
     }
@@ -237,9 +257,9 @@ HWND        DECISION        MON  EXE          CLASS
         let out = render(
             &monitors,
             &rows,
-            Options {
+            &Options {
                 all: true,
-                rects: false,
+                ..Options::default()
             },
         );
         assert!(out.contains("ignore (hidden)"));
@@ -253,9 +273,9 @@ HWND        DECISION        MON  EXE          CLASS
         let out = render(
             &monitors,
             &rows,
-            Options {
-                all: false,
+            &Options {
                 rects: true,
+                ..Options::default()
             },
         );
         assert!(out.contains("CLASS          FRAME\n"));
@@ -269,17 +289,37 @@ HWND        DECISION        MON  EXE          CLASS
             Options::parse(&["--all", "--rects"]),
             Ok(Options {
                 all: true,
-                rects: true
+                rects: true,
+                config: None,
             })
         );
+        assert_eq!(
+            Options::parse(&["--config", "rules.toml"]).map(|o| o.config),
+            Ok(Some(PathBuf::from("rules.toml")))
+        );
+        assert!(Options::parse(&["--config"]).is_err());
         assert!(Options::parse(&["--bogus"]).is_err());
+    }
+
+    #[test]
+    fn a_rule_column_appears_when_a_rule_applies() {
+        let (monitors, mut rows) = sample();
+        rows[0].rule = Some(RuleId(1));
+        rows[0].decision = Decision::Float(FloatReason::Rule);
+        let out = render(&monitors, &rows, &Options::default());
+        assert!(out.contains("CLASS          RULE\n"), "{out}");
+        assert!(
+            out.contains("0x00000010  float (rule)    1    notepad.exe  Notepad        2\n"),
+            "{out}"
+        );
+        assert!(out.contains("Shell_TrayWnd  -\n"), "{out}");
     }
 
     #[test]
     fn off_screen_windows_show_off_for_their_monitor() {
         let (monitors, mut rows) = sample();
         rows[0].monitor = None;
-        let out = render(&monitors, &rows[..1], Options::default());
+        let out = render(&monitors, &rows[..1], &Options::default());
         let line = out.lines().find(|l| l.starts_with("0x00000010"));
         assert_eq!(
             line.map(|l| l.split_whitespace().nth(2)),

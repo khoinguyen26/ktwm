@@ -8,7 +8,7 @@ description: Build, install, run at startup, use, troubleshoot, or uninstall the
 ktwm is a small tiling window manager for Windows 11: a master/stack layout per monitor (two rows
 from four windows), driven by
 `Alt+Shift` hotkeys, restoring every window on pause or quit. It is built from source and has no
-installer, config file, or state files.
+installer. An optional config file holds app rules (`docs/configuration.md`).
 
 ## Build
 
@@ -40,7 +40,7 @@ Optionally copy it somewhere stable, such as `$env:LOCALAPPDATA\Programs\ktwm\kt
 | `Alt+Shift+Enter` | Swap the focused window with the master (or top-left tile) |
 | `Alt+Shift+H` / `L` | Shrink / grow the master area (2–3 windows) |
 | `Alt+Shift+Space` | Float / tile the focused window |
-| `Alt+Shift+R` | Re-tile now |
+| `Alt+Shift+R` | Re-read the config file and re-tile now |
 | `Alt+Shift+P` | Pause (restore windows) / resume |
 | `Alt+Shift+Q` | Quit (restore windows) |
 | `Alt+Shift+1`…`9` | Show workspace 1–9 on the focused monitor |
@@ -53,7 +53,29 @@ A bar across the top of each monitor lists the workspace it shows (highlighted) 
 workspaces that hold windows; tiles start below it. It is display only.
 
 CLI: `ktwm list` (how each window is classified, read-only; `off` = on no monitor), `ktwm --dry-run`
-(print rects instead of moving), `ktwm --exit-after <secs>`, `ktwm recover` (after a crash).
+(print rects instead of moving), `ktwm --exit-after <secs>`, `ktwm recover` (after a crash),
+`ktwm config check` and `ktwm config path` (the config file).
+
+## App rules
+
+To open an app on a workspace every time, or never tile it, write `%APPDATA%\ktwm\config.toml`
+(`ktwm config path` prints the full path; create the folder if needed):
+
+```toml
+version = 1
+
+[[rules]]
+exe = "ms-teams.exe"   # the EXE column of `ktwm list`
+workspace = 8          # 1-9 or "RDP"; only the app's first window unless windows = "all"
+
+[[rules]]
+exe = "Spotify.exe"
+float = true
+```
+
+Run `ktwm config check` to validate it, then press `Alt+Shift+R` (or restart ktwm) to apply it.
+Rules match by executable and optional `class`, never by window title. Full reference:
+`docs/configuration.md`.
 
 ## Start with Windows
 
@@ -74,7 +96,12 @@ Remove `ktwm.lnk` from that folder to stop it starting.
 - **A window is not tiled**: run `ktwm list` and find it by executable/class; the reason column says
   why (owned dialog, not resizable, maximized, elevated, cloaked...). Elevated (admin) apps can only
   be tiled if ktwm itself runs as administrator.
-- **A window should float**: press `Alt+Shift+Space` on it. There are no permanent rules yet.
+- **A window should float**: press `Alt+Shift+Space` on it, or add a `float = true` rule for its
+  executable (see App rules) to float it every time.
+- **A rule does nothing**: run `ktwm config check` (ktwm also prints config errors at startup and
+  on `Alt+Shift+R`), then `ktwm list`: the `RULE` column shows which rule applies to each window.
+  Rules never apply to dialogs or ignored windows, and a `workspace` rule moves only an app's
+  first window (`windows = "all"` for every one), only when ktwm first sees it.
 - **Hotkeys do nothing**: another app registered the same `Alt+Shift+<key>` (ktwm printed it at
   startup), or ktwm is paused (`Alt+Shift+P`).
 - **Windows keep jumping around**: another window manager is running; quit it.
@@ -96,4 +123,5 @@ mouse. Details: `docs/recovery.md`.
 
 1. `Alt+Shift+Q` and check that the windows are back.
 2. Delete `ktwm.lnk` from the Startup folder, if you created it.
-3. Delete `ktwm.exe` and, if it exists, `%LOCALAPPDATA%\ktwm`. Nothing else is installed.
+3. Delete `ktwm.exe` and, if they exist, `%LOCALAPPDATA%\ktwm` and `%APPDATA%\ktwm` (the
+   config file). Nothing else is installed.

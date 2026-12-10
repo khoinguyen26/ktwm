@@ -10,6 +10,9 @@ ktwm uses ordinary, documented Win32 APIs:
 - **Listens**: out-of-context WinEvents (window shown, hidden, destroyed, minimized, restored,
   focused, moved or sized) and its own registered hotkeys. It installs no keyboard or mouse hook and
   never sees what you type.
+- **Reads your config file**, `%APPDATA%\ktwm\config.toml`, if it exists
+  ([Configuration](configuration.md)). It holds what you wrote: executable and class names and
+  workspace numbers. ktwm never writes it.
 - **Writes**: window position and size (`SetWindowPos`, `SetWindowPlacement`; windows on hidden
   workspaces are moved off-screen), the foreground window (`SetForegroundWindow`), and the recovery
   file below. It sends no input or messages to other apps.
@@ -21,7 +24,7 @@ rights.
 ## Data Handling
 
 - No network access and no telemetry.
-- One file, and only while windows are parked on hidden workspaces:
+- One file written, and only while windows are parked on hidden workspaces:
   `%LOCALAPPDATA%\ktwm\parked.tsv` ([Recovery](recovery.md)). It lists each parked window's HWND,
   process ID, executable name, class name, and original placement, never its title, and is deleted
   as soon as nothing is parked. Everything else, including workspace membership, is kept in memory

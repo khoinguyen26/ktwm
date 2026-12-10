@@ -20,7 +20,9 @@ use super::place::set_placement;
 use super::window::{identity, is_alive, scan, window_rect};
 use super::{hwnd, rect};
 use crate::engine::park::{from_file, to_file};
-use crate::engine::{Context, Decision, ParkedRecord, Rect, SavedPlacement, classify, off_screen};
+use crate::engine::{
+    Context, Decision, ParkedRecord, Rect, Rules, SavedPlacement, classify, off_screen,
+};
 
 /// Where the recovery file lives; `None` if `%LOCALAPPDATA%` is not set.
 #[must_use]
@@ -110,9 +112,12 @@ pub fn recover() -> Recovered {
     let Some(primary) = monitors.first().map(|m| m.work_area) else {
         return recovered;
     };
+    // Rules only float or route windows; they never change which ones are ignored.
     let stray = scan(&monitors).into_iter().filter(|s| {
-        !matches!(classify(&s.facts, Context::Scan), Decision::Ignore(_))
-            && off_screen(s.facts.frame, &bounds)
+        !matches!(
+            classify(&s.facts, Context::Scan, &Rules::NONE),
+            Decision::Ignore(_)
+        ) && off_screen(s.facts.frame, &bounds)
     });
     for (step, window) in (0..).zip(stray) {
         let outer = window_rect(hwnd(window.id));

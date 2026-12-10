@@ -2,7 +2,8 @@
 //! windows. Lives on the main thread; reached only from the hidden window's procedure.
 
 use std::collections::{HashMap, HashSet};
-use std::time::Instant;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::HWND;
 
@@ -15,7 +16,7 @@ use super::{set_timer, timer};
 use crate::engine::bar::{height_for_dpi, labels, split};
 use crate::engine::{
     Command, Context, Decision, FloatReason, FloatToggle, FocusChange, LayoutParams, Model,
-    MonitorId, MonitorKey, Rect, Seen, Size, WindowId, Workspace, classify, off_screen,
+    MonitorId, MonitorKey, Rect, Rules, Seen, Size, WindowId, Workspace, classify, off_screen,
     parking_spot,
 };
 use crate::list::format_rect;
@@ -23,6 +24,13 @@ use crate::list::format_rect;
 /// Settle passes after one layout change: enough for windows finishing an un-maximize
 /// animation, bounded so an app that keeps moving itself cannot loop ktwm.
 const SETTLE_PASSES: u8 = 4;
+
+/// How long after a rule parks a new window focus does not follow it to its hidden workspace:
+/// long enough for an app to activate the window it just opened, short enough that `Alt+Tab` to
+/// it soon after shows its workspace as usual.
+const ROUTED_FOCUS: Duration = Duration::from_secs(5);
+
+mod rules;
 
 /// Whether a decision puts a window on a workspace: tiled, or floating on the remote workspace.
 fn listed(decision: Decision) -> bool {
@@ -62,16 +70,27 @@ pub struct Runtime {
     /// The foreground window as of the last event or command: tells whether a new foreground
     /// window was chosen by the user or by Windows (see [`FocusChange`]).
     foreground: Option<WindowId>,
+    /// The foreground window before `foreground`: where focus goes back when a window that took
+    /// focus as it opened turns out to belong on a hidden workspace (`runtime/rules.rs`).
+    prior_foreground: Option<WindowId>,
     /// Settle passes still allowed after the latest layout change.
     settles_left: u8,
     /// Windows the last settle pass found in place but bigger than their tile. A window counts
     /// as refusing to shrink only if the next pass, after ktwm re-applied its size, finds it
     /// bigger again: apps coming back from parking or un-maximizing can be briefly oversized.
     oversized: HashSet<WindowId>,
+    /// The user's app rules (`docs/configuration.md`).
+    rules: Rules,
+    /// The config file the rules come from, read again on `Alt+Shift+R`; `None` without
+    /// `%APPDATA%`.
+    config: Option<PathBuf>,
+    /// New windows that a rule parked on a hidden workspace, and when: focus does not follow
+    /// them there for [`ROUTED_FOCUS`].
+    routed: HashMap<WindowId, Instant>,
 }
 
 impl Runtime {
-    pub fn new(window: HWND, dry_run: bool) -> Self {
+    pub fn new(window: HWND, dry_run: bool, rules: Rules, config: Option<PathBuf>) -> Self {
         Self {
             window,
             model: Model::new(LayoutParams::default()),
@@ -83,10 +102,14 @@ impl Runtime {
             printed_parked: HashSet::new(),
             last_focus: HashMap::new(),
             foreground: place::foreground(),
+            prior_foreground: None,
             started: Instant::now(),
             last_monitors: Vec::new(),
             settles_left: 0,
             oversized: HashSet::new(),
+            rules,
+            config,
+            routed: HashMap::new(),
         }
     }
 
@@ -154,21 +177,40 @@ impl Runtime {
         let seen: Vec<Seen> = scan(&self.monitors)
             .into_iter()
             .map(|s| {
-                let decision = classify(&s.facts, Context::Scan);
+                let decision = classify(&s.facts, Context::Scan, &self.rules);
                 Seen {
                     window: s.id,
                     monitor: self.seen_on(&s),
                     tileable: listed(decision),
                     remote: decision == Decision::Float(FloatReason::Remote),
+                    route: self.rules.route(&s.facts),
+                    floated: decision == Decision::Float(FloatReason::Rule),
                 }
             })
             .collect();
+        let floated: Vec<WindowId> = seen
+            .iter()
+            .filter(|s| s.floated && self.model.is_parked(s.window))
+            .map(|s| s.window)
+            .collect();
         self.model.sync(&seen);
+        self.return_floated(&floated);
         self.report_moves(&before, "scan");
         place::forget_closed();
         self.printed
             .retain(|w, _| seen.iter().any(|s| s.window == *w));
         self.apply(true);
+        // A rule may have parked the focused window (at startup, or after the config changed):
+        // typing must never go to a window off-screen.
+        if let Some(fg) = place::foreground().filter(|&fg| self.model.is_parked(fg))
+            && let Some(monitor) = self.model.monitor_of(fg)
+            && let Some(shown) = self.model.shown(monitor)
+        {
+            eprintln!(
+                "ktwm: the focused window {fg} is on a hidden workspace; focusing workspace {shown}"
+            );
+            self.focus_workspace(monitor, shown);
+        }
     }
 
     /// Whether a monitor went away and its windows wait for it to come back.
@@ -232,21 +274,21 @@ impl Runtime {
         };
         if self.model.is_parked(id) {
             // ktwm's own parking moves it around; only a minimize or hide matters.
-            return if listed(classify(&window.facts, Context::Event)) {
+            return if listed(classify(&window.facts, Context::Event, &self.rules)) {
                 false
             } else {
                 self.model.suspend(id, None)
             };
         }
         let seen_on = self.seen_on(&window);
-        match classify(&window.facts, Context::Event) {
+        match classify(&window.facts, Context::Event, &self.rules) {
             d if listed(d) && self.model.is_tiled(id) => {
                 seen_on.is_some_and(|monitor| self.model.move_to(id, monitor))
             }
             Decision::Float(FloatReason::Remote) if !self.model.knows(id) => {
                 self.open_remote(id, seen_on)
             }
-            d if listed(d) => self.model.add(id, seen_on),
+            d if listed(d) => self.add(id, &window.facts, seen_on),
             // Minimized, maximized, hidden, cloaked...: keep its place for when it comes back.
             _ => self.model.suspend(id, seen_on),
         }
@@ -334,6 +376,12 @@ impl Runtime {
         };
         self.foreground = Some(fg);
         if previous == Some(fg) {
+            return false;
+        }
+        self.prior_foreground = previous;
+        self.routed.retain(|_, at| at.elapsed() < ROUTED_FOCUS);
+        if self.routed.contains_key(&fg) && self.model.is_parked(fg) {
+            self.keep_focus(previous, fg);
             return false;
         }
         let change = match previous {
@@ -507,7 +555,7 @@ impl Runtime {
                     let (_, tiles) = split(m.work_area, height_for_dpi(m.dpi));
                     (tiles.x + gap, tiles.y + gap)
                 });
-            match place::return_parked(id, fallback) {
+            match place::return_parked(id, fallback, true) {
                 Placed::Unchanged | Placed::Moved => {}
                 Placed::Denied => {
                     eprintln!(
@@ -555,7 +603,10 @@ impl Runtime {
             Command::Quit => return Flow::Quit,
             Command::Pause => self.toggle_pause(),
             _ if self.paused => {}
-            Command::Retile => self.rescan(),
+            Command::Retile => {
+                self.reload_config();
+                self.rescan();
+            }
             Command::FocusNext | Command::FocusPrev => {
                 let next = place::foreground().and_then(|fg| {
                     if command == Command::FocusNext {

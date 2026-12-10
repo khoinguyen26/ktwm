@@ -12,12 +12,17 @@ ktwm is a minimal, pre-MVP tiling window manager:
   off-screen, so Windows still lists them. Activating one shows its workspace.
 - **A minimal bar**: the workspace bar shows numbers only. It cannot be clicked, hidden, moved,
   or restyled, and windows you maximize cover it.
-- **No config file**: hotkeys, the gap (8 px), the master ratio (55%), and the bar's size and
-  colours are fixed at build time.
-- **No per-app rules**: classification is heuristic ([Compatibility](compatibility.md)); a wrongly
-  tiled app can be floated by hand with `Alt+Shift+Space`. The only apps ktwm knows by name are
-  Remote Desktop (`mstsc.exe`) and Hyper-V VM Connection (`vmconnect.exe`), which go to the
-  remote workspace; other remote clients (Windows App, VMware, VirtualBox, VNC) tile like any app.
+- **Only app rules are configurable**: the [config file](configuration.md) holds app rules
+  (open an app on a workspace, or float it). Hotkeys, the gap (8 px), the master ratio (55%), and
+  the bar's size and colours are fixed at build time.
+- **App rules are simple**: they match an app by executable and window class, never by title, so
+  Store apps (all `ApplicationFrameHost.exe`) cannot be told apart. A rule cannot pick a monitor:
+  the window goes to the workspace of the monitor it opens on. Rules are read at startup and on
+  `Alt+Shift+R`, not when the file changes.
+- **Classification is heuristic** ([Compatibility](compatibility.md)): a wrongly tiled app can be
+  floated by hand with `Alt+Shift+Space`, or every time with a `float` rule. Built in, ktwm knows
+  only Remote Desktop (`mstsc.exe`) and Hyper-V VM Connection (`vmconnect.exe`) by name; they go
+  to the remote workspace.
 - **Full-screen remote sessions cover every workspace**: ktwm cannot park them without ending full
   screen, so they stay on screen until you leave full screen.
 - **No mouse integration**: dragging a tiled window does not reorder it; the next re-tile snaps it

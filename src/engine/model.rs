@@ -16,10 +16,12 @@ use std::fmt;
 use super::classify::FloatReason;
 use super::geometry::{Rect, Size};
 use super::layout::{LayoutParams, tile};
+use super::rules::{Route, RuleId};
 use super::workspace::{WORKSPACES, Workspace};
 
 mod dock;
 mod remote;
+mod route;
 
 /// A top-level window: an `HWND`'s value. Only `src/win32/` converts between the two.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -65,6 +67,12 @@ pub struct Seen {
     pub tileable: bool,
     /// A remote-session window ([`FloatReason::Remote`]): joins the remote workspace when new.
     pub remote: bool,
+    /// Where the user's first matching rule sends it, if that is a workspace rule; whatever the
+    /// window's decision, so the model knows which rule each listed window matches.
+    pub route: Option<Route>,
+    /// A float rule floats it ([`FloatReason::Rule`]): it leaves its workspace, since floating
+    /// windows belong to none.
+    pub floated: bool,
 }
 
 /// How focus reached a window, judged by the window that had it before.
@@ -149,6 +157,9 @@ pub struct Model {
     minimums: HashMap<WindowId, Size>,
     /// Monitors merged away, newest last, for giving their windows back.
     merged: Vec<Merged>,
+    /// The workspace rule each known window matched, to tell an app's first window from the
+    /// rest (`model/route.rs`).
+    routes: HashMap<WindowId, RuleId>,
     params: LayoutParams,
 }
 
@@ -344,6 +355,7 @@ impl Model {
     /// Forgets `window` entirely: it was destroyed.
     pub fn remove(&mut self, window: WindowId) -> bool {
         self.floating.remove(&window);
+        self.routes.remove(&window);
         self.suspended.remove(&window);
         self.minimums.remove(&window);
         self.forget_merged(window);
@@ -409,7 +421,8 @@ impl Model {
     /// no longer tileable are suspended; tileable windows are added in scan order, or moved when
     /// seen on another monitor (dragged there), except windows of a monitor that just came back
     /// ([`Model::move_to`]). Parked windows keep their workspace wherever the scan saw them.
-    /// Existing order is kept.
+    /// New windows follow the user's workspace rules ([`Model::add_routed`]); windows a float rule
+    /// now floats leave their workspace. Existing order is kept.
     pub fn sync(&mut self, seen: &[Seen]) -> bool {
         let alive: HashMap<WindowId, Seen> = seen.iter().map(|s| (s.window, *s)).collect();
         let gone: Vec<WindowId> = self
@@ -424,9 +437,19 @@ impl Model {
         }
         self.floating.retain(|w, _| alive.contains_key(w));
         self.minimums.retain(|w, _| alive.contains_key(w));
+        self.routes.retain(|w, _| alive.contains_key(w));
+        // Rule numbers change when the config file does: tag every known window before routing
+        // new ones, so an app's window that ktwm already lists still counts as its first.
+        for s in seen {
+            if self.knows(s.window) {
+                self.tag(s.window, s.route);
+            }
+        }
 
         for s in seen {
-            changed |= if !s.tileable {
+            changed |= if s.floated {
+                self.remove(s.window)
+            } else if !s.tileable {
                 self.suspend(s.window, s.monitor)
             } else if self.is_parked(s.window) || self.is_detached(s.window) {
                 false
@@ -435,7 +458,7 @@ impl Model {
             } else if s.remote {
                 self.add_remote(s.window, s.monitor)
             } else {
-                self.add(s.window, s.monitor)
+                self.add_routed(s.window, s.monitor, s.route)
             };
         }
         changed

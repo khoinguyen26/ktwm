@@ -18,7 +18,7 @@ with `Alt+Shift` hotkeys. When you pause or quit, every window goes back where i
 | `Alt+Shift+Enter` | Swap the focused window with the master (or top-left tile) |
 | `Alt+Shift+H` / `Alt+Shift+L` | Shrink / grow the master area (2–3 windows) |
 | `Alt+Shift+Space` | Float / tile the focused window |
-| `Alt+Shift+R` | Re-tile now |
+| `Alt+Shift+R` | Re-read the config file and re-tile now |
 | `Alt+Shift+P` | Pause (restore windows) / resume |
 | `Alt+Shift+Q` | Quit (restore windows) |
 | `Alt+Shift+1`…`9` | Show workspace 1–9 on the focused monitor |
@@ -27,6 +27,9 @@ with `Alt+Shift` hotkeys. When you pause or quit, every window goes back where i
 
 See [docs/controls.md](docs/controls.md) for workspaces and the CLI. After a crash, `ktwm recover`
 brings back windows parked on hidden workspaces.
+
+To open an app on a workspace every time (Teams on 8, Outlook on 9) or keep it from tiling, add a
+rule to `%APPDATA%\ktwm\config.toml`; see [docs/configuration.md](docs/configuration.md).
 
 ## Build and run
 
@@ -40,6 +43,7 @@ Before running it, quit any other window manager (komorebi, GlazeWM, PowerToys F
 ## Docs
 
 - [Controls](docs/controls.md): hotkeys and CLI
+- [Configuration](docs/configuration.md): app rules in the config file
 - [Compatibility](docs/compatibility.md): which windows are tiled, floated, or ignored
 - [Recovery](docs/recovery.md): getting windows back after a crash
 - [Known limitations](docs/limitations.md)

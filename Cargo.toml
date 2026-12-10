@@ -7,6 +7,12 @@ description = "A small tiling window manager for Windows 11"
 publish = false
 default-run = "ktwm"
 
+# The config file (`docs/configuration.md`): approved 2026-12-10 (`docs/design/rules.md`). ktwm
+# only reads it, so `toml` goes without its writer (`display`).
+[dependencies]
+serde = { version = "1.0.230", features = ["derive"] }
+toml = { version = "1.2.3", default-features = false, features = ["std", "serde", "parse"] }
+
 # Only src/win32/ may use this crate (AGENTS.md › Architecture). Add a feature only when code
 # needs it; the win32-windowing skill maps APIs to features.
 [target.'cfg(windows)'.dependencies]

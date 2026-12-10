@@ -40,6 +40,16 @@ fn tile(window: isize, monitor: MonitorId) -> Seen {
         monitor: Some(monitor),
         tileable: true,
         remote: false,
+        route: None,
+        floated: false,
+    }
+}
+
+/// A tileable window seen on no monitor (parked, or minimized to -32000,-32000).
+fn nowhere(window: isize) -> Seen {
+    Seen {
+        monitor: None,
+        ..tile(window, M1)
     }
 }
 
@@ -49,6 +59,8 @@ fn skip(window: isize, monitor: MonitorId) -> Seen {
         monitor: Some(monitor),
         tileable: false,
         remote: false,
+        route: None,
+        floated: false,
     }
 }
 
@@ -701,28 +713,9 @@ fn windows_seen_on_no_monitor_are_tiled_only_when_known() {
         "a stranger off-screen is left alone"
     );
     assert!(!model.knows(w(9)));
-    assert!(!model.sync(&[
-        tile(1, M1),
-        tile(2, M1),
-        tile(3, M1),
-        Seen {
-            window: w(9),
-            monitor: None,
-            tileable: true,
-            remote: false,
-        }
-    ]));
+    assert!(!model.sync(&[tile(1, M1), tile(2, M1), tile(3, M1), nowhere(9)]));
     model.suspend(w(2), None);
-    assert!(model.sync(&[
-        tile(1, M1),
-        Seen {
-            window: w(2),
-            monitor: None,
-            tileable: true,
-            remote: false,
-        },
-        tile(3, M1)
-    ]));
+    assert!(model.sync(&[tile(1, M1), nowhere(2), tile(3, M1)]));
     assert_eq!(model.tiled(M1), ws(&[1, 2, 3]));
 }
 
@@ -812,12 +805,7 @@ fn monitor_dropping_out_and_back_keeps_its_windows() {
         tile(2, M1),
         tile(3, M1),
         tile(5, M1),
-        Seen {
-            window: w(6),
-            monitor: None,
-            tileable: true,
-            remote: false,
-        },
+        nowhere(6),
     ]);
     model.set_monitors(&[(M1, K1, LEFT), (M2, K2, RIGHT)]);
     model.sync(&[
@@ -825,12 +813,7 @@ fn monitor_dropping_out_and_back_keeps_its_windows() {
         tile(2, M1),
         tile(3, M1),
         tile(5, M1),
-        Seen {
-            window: w(6),
-            monitor: None,
-            tileable: true,
-            remote: false,
-        },
+        nowhere(6),
     ]);
     assert_eq!(arrangement(&model), before);
 }

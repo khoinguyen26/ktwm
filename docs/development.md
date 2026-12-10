@@ -51,14 +51,16 @@ from. Follow the `live-window-test` skill (`.claude/skills/live-window-test/SKIL
 
 ```text
 src/
-  main.rs          CLI parsing (run, list, recover)
-  engine/          platform-free, unit-tested: model and workspaces, layout, classify, commands,
-                   parking position and recovery-file format
+  main.rs          CLI parsing (run, list, config, recover)
+  cli.rs, list.rs  run flags; the `ktwm list` report
+  config.rs        finding and reading the config file
+  engine/          platform-free, unit-tested: model and workspaces, layout, classify, app rules,
+                   commands, parking position and recovery-file format
   win32/           all Win32 calls and unsafe: enumerate, facts, hooks, hotkeys, apply, park,
                    restore, recovery file
 ```
 
 ## Documentation Checks
 
-Update `README.md` and `docs/` in the same change when hotkeys, CLI flags, eligibility rules, or
-recovery behavior change.
+Update `README.md` and `docs/` in the same change when hotkeys, CLI flags, eligibility rules,
+config keys, or recovery behavior change.

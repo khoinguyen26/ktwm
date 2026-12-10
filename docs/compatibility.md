@@ -28,6 +28,7 @@ checked in this order; the first match wins. They are implemented in `src/engine
 | Reason | Rule |
 | --- | --- |
 | `owned` | has an owner (`GetWindow(GW_OWNER)`), such as dialogs and tool palettes, unless it is forced onto the taskbar (`WS_EX_APPWINDOW`) |
+| `rule` | a `float = true` [app rule](configuration.md) matches it. A matching `workspace` rule does not float the window; it skips the `remote` check below, and the remaining rules decide |
 | `remote` | a Remote Desktop session window (`mstsc.exe`, class `TscShellContainerClass`) or Hyper-V VM Connection window (`vmconnect.exe`, class starting `WindowsForms10.Window.`): floats on the [remote workspace](controls.md#remote-workspace). When such a window is maximized or full screen it shows `maximized` or `fullscreen` instead, and it is never un-maximized, not even by a scan |
 | `maximized` | you maximized it while ktwm runs; rejoins the layout at its old place when restored. Windows that are already maximized when ktwm starts, or when you press `Alt+Shift+R`, are un-maximized and tiled instead; pause and quit maximize them again |
 | `fullscreen` | no caption and covers its whole monitor (games, video); rejoins when restored |
@@ -38,7 +39,9 @@ checked in this order; the first match wins. They are implemented in `src/engine
 **Tiled**: everything else.
 
 These rules are a starting point. When an app is classified wrongly, run `ktwm list`, note its
-executable, class, and reason, and refine the rule with a test in `src/engine/classify.rs`.
+executable, class, and reason. To float it every time, add a `float` rule to your
+[config file](configuration.md); if the built-in rule itself is wrong, refine it with a test in
+`src/engine/classify.rs`.
 
 ## Known App Behaviors
 
@@ -62,9 +65,14 @@ executable, class, and reason, and refine the rule with a test in `src/engine/cl
     park it and floats it as `unmovable`. Members of the local **Hyper-V Administrators** group
     can run it unelevated.
   - Other remote clients (Windows App / `msrdc.exe`, VMware, VirtualBox, VNC) are not recognised
-    and tile like any app; `Ctrl+Alt+Shift+0` moves one to the remote workspace by hand.
+    and tile like any app; `Ctrl+Alt+Shift+0` moves one to the remote workspace by hand, and an
+    [app rule](configuration.md) with `workspace = "RDP"` sends it there when it opens.
 - **UWP / Store apps**: the managed window is the `ApplicationFrameWindow` owned by
-  `ApplicationFrameHost.exe`, so `ktwm list` shows that executable, not the app's.
+  `ApplicationFrameHost.exe`, so `ktwm list` shows that executable, not the app's, and an
+  [app rule](configuration.md) cannot tell one Store app from another.
+- **Teams and the new Outlook**: their windows belong to `ms-teams.exe` (class `TeamsWebView`)
+  and `olk.exe` (class `Outlook Host`), so app rules can name them. Each also keeps a hidden window
+  of the same class, which ktwm ignores.
 - **Minimum sizes**: some apps refuse to shrink below a minimum (VS Code and Teams, for example).
   ktwm notices on its settle pass, prints `will not shrink below WxH; making room`, and gives that
   window the space it needs from the others in its column or row. Only when the minimums cannot all

@@ -2,6 +2,7 @@
 //! the quit hotkey, Ctrl+C or console close, sign-out or shutdown, `--exit-after`, and panics.
 
 use std::cell::RefCell;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 use std::time::{Duration, Instant};
 
@@ -20,7 +21,8 @@ use super::hooks;
 use super::runtime::{Flow, Runtime};
 use super::{hotkeys, place, recovery, set_dpi_awareness, set_timer, timer};
 use crate::cli::RunOptions;
-use crate::engine::Command;
+use crate::config;
+use crate::engine::{Command, Rules};
 
 /// Posted by the console handler (another thread): restore and quit.
 const WM_APP_QUIT: u32 = WM_APP + 1;
@@ -34,8 +36,35 @@ static WINDOW: AtomicPtr<core::ffi::c_void> = AtomicPtr::new(std::ptr::null_mut(
 /// Set once windows are restored at exit; the console handler waits for it.
 static FINISHED: AtomicBool = AtomicBool::new(false);
 
+/// The rules to start with, from the config file at `path`. A file with errors is reported and
+/// ktwm runs without rules (a typo must not leave every window untiled); a missing file means no
+/// rules, unless `--config` named it (`explicit`): then ktwm stops before moving any window.
+fn startup_rules(path: Option<&Path>, explicit: bool) -> Result<Rules, String> {
+    let Some(path) = path else {
+        eprintln!("ktwm: APPDATA is not set; no config file, so no app rules");
+        return Ok(Rules::NONE);
+    };
+    match config::load(path) {
+        Ok(Some(rules)) => {
+            eprintln!("ktwm: {} from {}", config::count(&rules), path.display());
+            Ok(rules)
+        }
+        Ok(None) if explicit => Err(format!("{}: no such config file", path.display())),
+        Ok(None) => {
+            eprintln!("ktwm: no config file at {}; no app rules", path.display());
+            Ok(Rules::NONE)
+        }
+        Err(e) => {
+            eprintln!("ktwm: {e}; running without app rules");
+            Ok(Rules::NONE)
+        }
+    }
+}
+
 /// Runs the window manager until it quits. Windows are restored on every exit path.
 pub fn run(options: RunOptions) -> Result<(), String> {
+    let config = options.config.clone().or_else(config::default_path);
+    let rules = startup_rules(config.as_deref(), options.config.is_some())?;
     set_dpi_awareness();
     let window = create_window()?;
 
@@ -55,7 +84,8 @@ pub fn run(options: RunOptions) -> Result<(), String> {
     recover_previous_run(options.dry_run);
     let hooks = hooks::install(window)?;
     install_exit_handlers();
-    RUNTIME.with(|r| *r.borrow_mut() = Some(Runtime::new(window, options.dry_run)));
+    let runtime = Runtime::new(window, options.dry_run, rules, config);
+    RUNTIME.with(|r| *r.borrow_mut() = Some(runtime));
     with_runtime(Runtime::rescan);
     let (tiled, monitors) = RUNTIME.with(|r| r.borrow().as_ref().map_or((0, 0), Runtime::summary));
     let mode = if options.dry_run {

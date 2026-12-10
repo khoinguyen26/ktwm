@@ -1,12 +1,24 @@
-//! Flags for running the window manager (`ktwm [--dry-run] [--exit-after SECS]`).
+//! Flags for running the window manager
+//! (`ktwm [--dry-run] [--exit-after SECS] [--config PATH]`).
+
+use std::path::PathBuf;
 
 /// How `ktwm` runs.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct RunOptions {
     /// `--dry-run`: print the rects instead of moving windows.
     pub dry_run: bool,
     /// `--exit-after SECS`: quit (restoring windows) after this many seconds.
     pub exit_after: Option<u32>,
+    /// `--config PATH`: read this config file instead of `%APPDATA%\ktwm\config.toml`.
+    pub config: Option<PathBuf>,
+}
+
+/// The value of `--config`: `arg`, the argument after it.
+pub fn config_path(arg: Option<&str>) -> Result<PathBuf, String> {
+    arg.filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+        .ok_or_else(|| "--config needs the path of a config file".into())
 }
 
 impl RunOptions {
@@ -24,6 +36,7 @@ impl RunOptions {
                         .ok_or("--exit-after needs a number of seconds, such as 20")?;
                     options.exit_after = Some(secs);
                 }
+                "--config" => options.config = Some(config_path(args.next().copied())?),
                 other => return Err(format!("unknown argument {other:?}")),
             }
         }
@@ -33,6 +46,8 @@ impl RunOptions {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::RunOptions;
 
     #[test]
@@ -46,9 +61,20 @@ mod tests {
             RunOptions::parse(&["--exit-after", "20", "--dry-run"]),
             Ok(RunOptions {
                 dry_run: true,
-                exit_after: Some(20)
+                exit_after: Some(20),
+                config: None,
             })
         );
+    }
+
+    #[test]
+    fn config_takes_a_path() {
+        let options = RunOptions::parse(&["--config", "C:\\tmp\\rules.toml", "--dry-run"]);
+        assert_eq!(
+            options.map(|o| o.config),
+            Ok(Some(PathBuf::from("C:\\tmp\\rules.toml")))
+        );
+        assert!(RunOptions::parse(&["--config"]).is_err());
     }
 
     #[test]
