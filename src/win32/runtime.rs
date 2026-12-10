@@ -634,6 +634,11 @@ impl Runtime {
                     self.apply(true);
                 }
             }
+            Command::NextLayout => {
+                let mode = self.model.next_layout();
+                eprintln!("ktwm: layout: {mode}");
+                self.apply(true);
+            }
             Command::ShowWorkspace(workspace) => self.show_workspace(workspace),
             Command::SendToWorkspace(workspace) => self.send_to_workspace(workspace),
             Command::ToggleFloat => {

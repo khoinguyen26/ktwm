@@ -2,8 +2,11 @@
 
 ktwm is a minimal, pre-MVP tiling window manager:
 
-- **Fixed layouts**: master/stack for 2–3 windows, two rows for 4 or more, chosen by the window
-  count. No BSP, columns, or monocle mode, and no way to pick a layout.
+- **Two layouts**: dwindle for 1–3 windows and a two-row grid for 4 or more, or, with
+  `Alt+Shift+T`, dwindle at every count. The choice applies to every monitor and workspace at once
+  and is not remembered after quitting. A new window always splits the last tile, not the focused
+  one. There is no columns or monocle mode, and no per-tile resizing (only the master moves, with
+  `Alt+Shift+H` / `Alt+Shift+L`).
 - **Workspaces are ktwm's own**: nine numbered ones per monitor plus the remote workspace (`RDP`),
   not renamable, and not remembered after quitting. They are separate from Windows virtual desktops,
   which ktwm ignores (windows on other desktops are cloaked, so they are skipped until shown); there

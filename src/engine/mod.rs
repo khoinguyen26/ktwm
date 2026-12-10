@@ -16,7 +16,7 @@ pub use bar::Label;
 pub use classify::{Context, Decision, FloatReason, IgnoreReason, WindowFacts, classify};
 pub use command::{BINDINGS, Binding, Command, Key, Modifiers};
 pub use geometry::{Rect, Size, outer_for_visible};
-pub use layout::{LayoutParams, MasterRatio, tile};
+pub use layout::{LayoutMode, LayoutParams, MasterRatio, tile};
 pub use model::{
     FloatToggle, FocusChange, Model, MonitorId, MonitorKey, Placement, Seen, WindowId,
 };

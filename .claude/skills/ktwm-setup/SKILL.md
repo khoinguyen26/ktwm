@@ -5,9 +5,8 @@ description: Build, install, run at startup, use, troubleshoot, or uninstall the
 
 # ktwm setup
 
-ktwm is a small tiling window manager for Windows 11: a master/stack layout per monitor (two rows
-from four windows), driven by
-`Alt+Shift` hotkeys, restoring every window on pause or quit. It is built from source and has no
+ktwm is a small tiling window manager for Windows 11: a dwindle layout per monitor (each new window
+takes half of the last tile; a two-row grid from four windows), driven by `Alt+Shift` hotkeys, restoring every window on pause or quit. It is built from source and has no
 installer. An optional config file holds app rules (`docs/configuration.md`).
 
 ## Build
@@ -37,8 +36,9 @@ Optionally copy it somewhere stable, such as `$env:LOCALAPPDATA\Programs\ktwm\kt
 | Keys | Action |
 | --- | --- |
 | `Alt+Shift+J` / `K` | Focus next / previous window |
-| `Alt+Shift+Enter` | Swap the focused window with the master (or top-left tile) |
-| `Alt+Shift+H` / `L` | Shrink / grow the master area (2–3 windows) |
+| `Alt+Shift+Enter` | Swap the focused window with the master (the first tile) |
+| `Alt+Shift+H` / `L` | Shrink / grow the master area |
+| `Alt+Shift+T` | Switch between the default layout and dwindle at every count |
 | `Alt+Shift+Space` | Float / tile the focused window |
 | `Alt+Shift+R` | Re-read the config file and re-tile now |
 | `Alt+Shift+P` | Pause (restore windows) / resume |

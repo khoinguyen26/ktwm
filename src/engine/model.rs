@@ -498,8 +498,7 @@ impl Model {
         self.take(window).is_some()
     }
 
-    /// The window after `focused` on its workspace (reading order in the two-row layout),
-    /// wrapping. `None` when `focused` is not tiled or is alone.
+    /// The window after `focused` on its workspace, in layout order, wrapping. `None` when `focused` is not tiled or is alone.
     #[must_use]
     pub fn focus_next(&self, focused: WindowId) -> Option<WindowId> {
         self.neighbor(focused, true)
@@ -512,8 +511,8 @@ impl Model {
         self.neighbor(focused, false)
     }
 
-    /// `Alt+Shift+Enter`: swaps `focused` with the first window in layout order (the master, or
-    /// the top-left tile); that window swaps with the second. Suspended windows keep their places.
+    /// `Alt+Shift+Enter`: swaps `focused` with the first window in layout order (the master);
+    /// that window swaps with the second. Suspended windows keep their places.
     /// Nothing on the remote workspace, which has no layout.
     pub fn swap_with_master(&mut self, focused: WindowId) -> bool {
         let Some(l) = self
@@ -540,6 +539,12 @@ impl Model {
 
     pub fn shrink_master(&mut self) -> bool {
         self.set_ratio(self.params.ratio.shrink())
+    }
+
+    /// `Alt+Shift+T`: switches every monitor to the next layout mode and returns it.
+    pub fn next_layout(&mut self) -> super::layout::LayoutMode {
+        self.params.mode = self.params.mode.next();
+        self.params.mode
     }
 
     /// Where every window of the shown workspaces goes, monitor by monitor, in layout order,

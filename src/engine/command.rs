@@ -14,6 +14,7 @@ pub enum Command {
     SwapMaster,
     ShrinkMaster,
     GrowMaster,
+    NextLayout,
     ToggleFloat,
     Retile,
     Pause,
@@ -64,6 +65,7 @@ pub static BINDINGS: LazyLock<Vec<Binding>> = LazyLock::new(|| {
         alt_shift(Key::Enter, Command::SwapMaster),
         alt_shift(Key::Letter('H'), Command::ShrinkMaster),
         alt_shift(Key::Letter('L'), Command::GrowMaster),
+        alt_shift(Key::Letter('T'), Command::NextLayout),
         alt_shift(Key::Space, Command::ToggleFloat),
         alt_shift(Key::Letter('R'), Command::Retile),
         alt_shift(Key::Letter('P'), Command::Pause),
@@ -112,7 +114,7 @@ mod tests {
         let commands: HashSet<Command> = BINDINGS.iter().map(|b| b.command).collect();
         assert_eq!(keys.len(), BINDINGS.len());
         assert_eq!(commands.len(), BINDINGS.len());
-        assert_eq!(BINDINGS.len(), 9 + 2 * WORKSPACES);
+        assert_eq!(BINDINGS.len(), 10 + 2 * WORKSPACES);
     }
 
     #[test]
@@ -136,6 +138,7 @@ mod tests {
         };
         let three = Workspace::from_number(3).unwrap_or_default();
         assert_eq!(find(Command::Quit).as_deref(), Some("Alt+Shift+Q"));
+        assert_eq!(find(Command::NextLayout).as_deref(), Some("Alt+Shift+T"));
         assert_eq!(
             find(Command::SwapMaster).as_deref(),
             Some("Alt+Shift+Enter")

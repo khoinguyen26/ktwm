@@ -7,11 +7,11 @@ adapted to Win32 and kept deliberately small.
 
 ## Scope
 
-- Goal: tile the normal app windows on each monitor (master/stack up to three, two rows from four),
-  with nine workspaces per monitor shown on a display-only bar (`docs/design/bar.md`), plus a
-  remote workspace where Remote Desktop and Hyper-V sessions float
-  (`docs/design/remote-workspace.md`), driven by hotkeys, and always give windows back on pause,
-  quit, or after a crash. Nothing more until that is solid.
+- Goal: tile the normal app windows on each monitor (dwindle up to three, a two-row grid from
+  four, or dwindle at every count on `Alt+Shift+T`), with nine workspaces per monitor shown on a
+  display-only bar (`docs/design/bar.md`), plus a remote workspace where Remote Desktop and
+  Hyper-V sessions float (`docs/design/remote-workspace.md`), driven by hotkeys, and always give
+  windows back on pause, quit, or after a crash. Nothing more until that is solid.
 - App rules: the config file (`docs/configuration.md`, `docs/design/rules.md`) holds app rules
   only: route an app's windows to a workspace, or float them. Rules match on executable and class,
   never on titles, and never override the ignore rules or `owned`. The built-in `REMOTE_APPS`

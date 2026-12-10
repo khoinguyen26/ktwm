@@ -11,9 +11,10 @@ registered, ktwm exits without moving any window.
 | --- | --- |
 | `Alt+Shift+J` | Focus the next tiled window on the same monitor, in layout order (wraps) |
 | `Alt+Shift+K` | Focus the previous tiled window on the same monitor, in layout order (wraps) |
-| `Alt+Shift+Enter` | Swap the focused window with the first one in layout order (the master, or the top-left tile); on that window, swap with the second |
-| `Alt+Shift+H` | Shrink the master area by 5% on every monitor (minimum 20%); affects monitors with 2–3 windows |
-| `Alt+Shift+L` | Grow the master area by 5% on every monitor (maximum 80%); affects monitors with 2–3 windows |
+| `Alt+Shift+Enter` | Swap the focused window with the first one in layout order (the master); on that window, swap with the second |
+| `Alt+Shift+H` | Shrink the master area by 5% on every monitor (minimum 20%); affects monitors with 2–3 windows, or 2 or more in dwindle mode |
+| `Alt+Shift+L` | Grow the master area by 5% on every monitor (maximum 80%); affects monitors with 2–3 windows, or 2 or more in dwindle mode |
+| `Alt+Shift+T` | Switch every monitor to the next [layout](#layout): from the default to dwindle mode, and back. The remote workspace stays floating |
 | `Alt+Shift+Space` | Float the focused tiled window (it keeps its position), or tile a window you floated this way. Windows floated for another reason (dialogs, admin windows) stay floating, and so do windows on the remote workspace |
 | `Alt+Shift+R` | Read the [config file](configuration.md) again, then re-scan windows and re-tile every monitor, un-maximizing and tiling maximized windows |
 | `Alt+Shift+P` | Pause: restore every window and stop tiling. Press again to resume |
@@ -29,23 +30,34 @@ registers `Alt+Shift+<key>` combinations, so that shortcut keeps working.
 ## Layout
 
 Each monitor's work area (the screen minus the taskbar) is tiled on its own, below the
-[workspace bar](#workspace-bar) at its top:
+[workspace bar](#workspace-bar) at its top. By default the layout depends on the window count:
 
-- 1 window: fills the work area.
-- 2–3 windows: **master/stack**. The master takes the left `ratio` of the width (default 50%, an even split); the
-  rest share the right column equally, top to bottom.
-- 4 or more: **two rows** of equal height. The top row holds half the windows (rounded down), the
-  bottom row the rest: 4 → 2+2, 5 → 2+3, 6 → 3+3, 7 → 3+4. Windows share their row's width equally.
-  Layout order runs left to right along the top row, then the bottom row.
+- 1–3 windows: **dwindle**. The first window fills the work area. Each further window splits the
+  last tile in two along its longer side (side by side when it is wider than tall or square,
+  otherwise one above the other) and takes the right or bottom part. On a landscape monitor, 2
+  windows are left and right halves, and a third splits the right half into top and bottom; on a
+  portrait monitor the first split is top and bottom instead. The first split gives the master
+  (the first window) the `ratio` of the area (default 50%, an even split); `Alt+Shift+H` /
+  `Alt+Shift+L` change it. A new window always splits the last tile, whichever window has focus.
+- 4 or more: a **grid** of two equal rows (two columns on a portrait monitor). The first row holds
+  half the windows (rounded down), the second the rest: 4 → 2+2, 5 → 2+3, 6 → 3+3, 7 → 3+4. Windows
+  share their row's width equally. Layout order runs left to right along the top row, then the
+  bottom row (on a portrait monitor, top to bottom down the left column, then the right one).
+- **Dwindle mode** (`Alt+Shift+T`): dwindle at every window count, so the grid never appears. Each
+  window gets half of what the one before it got: on a landscape monitor the fourth splits the
+  bottom-right quarter side by side, the fifth splits that tile top and bottom, and so on, so the
+  fifth and later windows are small. The mode applies to every monitor and workspace, and ktwm
+  starts in the default mode each time.
 - An 8 px gap (default) separates windows from each other and from the screen edge. On a work area
   too small for the gaps, they are dropped.
-- Leftover pixels go to the first windows in each column or row, so the tiles always reach the edges
-  exactly.
+- The tiles always reach the edges exactly: leftover pixels go to the first windows in a grid row
+  and to the later part of a dwindle split.
 - **Minimum sizes**: some apps will not shrink below a minimum size. A quarter of a second after
   moving windows, ktwm checks for any that came out bigger than their tile and applies their size
   again; a window still too big at the next check has a minimum. ktwm remembers that size and
-  re-tiles so it fits: the window keeps its size and the other windows in its column or row
-  share what is left (in rows, a tall window makes its whole row taller). If the minimums cannot
+  re-tiles so it fits: the window keeps its size and the windows beside it share what is left (in
+  the grid, a tall window makes its whole row taller). A dwindle split never changes direction to
+  make room. If the minimums cannot
   all fit on the monitor, ktwm splits evenly and lets those windows overlap. Remembered sizes are
   forgotten when the window closes or moves to another monitor, and on `Alt+Shift+R`.
 

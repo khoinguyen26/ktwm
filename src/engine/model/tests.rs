@@ -1,6 +1,6 @@
 use super::{FloatToggle, FocusChange, Model, MonitorId, MonitorKey, Placement, Seen, WindowId};
 use crate::engine::classify::FloatReason;
-use crate::engine::layout::{self, LayoutParams, MasterRatio};
+use crate::engine::layout::{self, LayoutMode, LayoutParams, MasterRatio};
 use crate::engine::{Rect, Size, Workspace};
 
 const M1: MonitorId = MonitorId(1);
@@ -335,6 +335,18 @@ fn layout_places_each_monitor_independently() {
             },
         ]
     );
+}
+
+#[test]
+fn next_layout_switches_every_monitor() {
+    let mut model = three();
+    model.add(w(4), Some(M1));
+    let grid = model.layout();
+    assert_eq!(model.next_layout(), LayoutMode::Dwindle);
+    assert_eq!(model.params().mode, LayoutMode::Dwindle);
+    assert_ne!(model.layout(), grid, "four windows leave the grid");
+    assert_eq!(model.next_layout(), LayoutMode::Auto);
+    assert_eq!(model.layout(), grid);
 }
 
 #[test]

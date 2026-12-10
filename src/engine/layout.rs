@@ -1,26 +1,35 @@
 //! Tiling layouts: pure arithmetic from a monitor's work area and each window's known minimum
 //! size to one rect per window. See `docs/controls.md` › Layout for the user-facing description.
 //!
-//! - 1 window fills the area.
-//! - 2–3 windows: **master/stack**. The master takes the left [`MasterRatio`] of the width; the
-//!   rest share the right column, top to bottom.
-//! - 4 or more ([`ROWS_FROM`]): **two rows** of equal height. The top row holds half the windows
-//!   (rounded down), the bottom row the rest: 4 → 2+2, 5 → 2+3, 6 → 3+3.
+//! The default [`LayoutMode::Auto`] picks by window count:
 //!
-//! Lengths are split as evenly as possible, except that a window with a known minimum size gets
-//! at least that, taken from its neighbours, whenever all the minimums fit.
+//! - 1–3 windows: **dwindle**. The first window fills the area, and each further window splits
+//!   the last tile in two along its longer side, taking the right or bottom part. The first split
+//!   gives the master (window 0) [`MasterRatio`] of the area; every later split is even.
+//! - 4 or more ([`GRID_FROM`]): a **grid** of two lines across the area's shorter side (two rows
+//!   on a landscape monitor, two columns on a portrait one). The first line holds half the
+//!   windows (rounded down), the second the rest: 4 → 2+2, 5 → 2+3, 6 → 3+3.
+//!
+//! [`LayoutMode::Dwindle`] (`Alt+Shift+T`) uses dwindle at every count.
+//!
+//! Lengths are split evenly (by the ratio for the first dwindle split), except that a window with
+//! a known minimum gets at least that, taken from its neighbours, whenever all the minimums fit.
+//! Minimums move where a split falls but never turn it: the direction of every split comes from
+//! the area alone.
+
+use std::fmt;
 
 use super::geometry::{Rect, Size};
 
 /// Default space between windows, and between windows and the work-area edge, in pixels.
 pub const DEFAULT_GAP: i32 = 8;
 
-/// From this many windows on, the layout is two rows instead of master/stack.
-pub const ROWS_FROM: usize = 4;
+/// From this many windows on, the layout is a grid instead of dwindle.
+pub const GRID_FROM: usize = 4;
 
-/// The master column's share of the usable width, in whole percent, kept within
-/// [`MasterRatio::MIN`]..=[`MasterRatio::MAX`]. Whole percent keeps the arithmetic exact. Only
-/// the master/stack layout (2–3 windows) uses it.
+/// The master's share of the first split (of the area's longer side), in whole percent, kept
+/// within [`MasterRatio::MIN`]..=[`MasterRatio::MAX`]. Whole percent keeps the arithmetic exact.
+/// Only dwindle uses it (2–3 windows, or any count in [`LayoutMode::Dwindle`]).
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct MasterRatio(u8);
 
@@ -67,9 +76,42 @@ impl Default for MasterRatio {
     }
 }
 
+/// Which layout [`tile`] uses. `Alt+Shift+T` steps to the [`next`](Self::next) one, on every
+/// monitor at once.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub enum LayoutMode {
+    /// Dwindle for 1–3 windows, a grid from [`GRID_FROM`] on.
+    #[default]
+    Auto,
+    /// Dwindle at every window count.
+    Dwindle,
+}
+
+impl LayoutMode {
+    /// The mode `Alt+Shift+T` switches to, wrapping.
+    #[must_use]
+    pub const fn next(self) -> Self {
+        match self {
+            Self::Auto => Self::Dwindle,
+            Self::Dwindle => Self::Auto,
+        }
+    }
+}
+
+/// How ktwm reports the mode when it changes.
+impl fmt::Display for LayoutMode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Auto => "dwindle for 1-3 windows, grid from 4",
+            Self::Dwindle => "dwindle",
+        })
+    }
+}
+
 /// Tunables for [`tile`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LayoutParams {
+    pub mode: LayoutMode,
     pub ratio: MasterRatio,
     /// Pixels between windows and around the edge. Negative values are treated as 0.
     pub gap: i32,
@@ -78,6 +120,7 @@ pub struct LayoutParams {
 impl Default for LayoutParams {
     fn default() -> Self {
         Self {
+            mode: LayoutMode::Auto,
             ratio: MasterRatio::DEFAULT,
             gap: DEFAULT_GAP,
         }
@@ -87,10 +130,11 @@ impl Default for LayoutParams {
 /// Tiles one window per entry of `minimums` (each window's known minimum visible size; zero for
 /// none) into `area`, a monitor's work area.
 ///
-/// Returns one rect per window in layout order: index 0 is the master (left column, or top-left
-/// cell), then the stack top to bottom, or the rows left to right. Gaps separate windows from
-/// each other and from the edge, and the rects cover the area exactly up to them: no pixel is
-/// lost to rounding.
+/// Returns one rect per window in layout order: index 0 is the master (the left or top part of
+/// the first split, or the first cell of the grid), then each later window in the part left over
+/// by the one before, or along the grid's first line and then its second. Gaps separate windows
+/// from each other and from the edge, and the rects cover the area exactly up to them: no pixel
+/// is lost to rounding.
 ///
 /// If the gaps leave a window no room, the layout is recomputed without gaps. Every rect is at
 /// least 1×1 even when there are more windows than the area can hold; those tiny rects may
@@ -101,9 +145,9 @@ pub fn tile(area: Rect, params: LayoutParams, minimums: &[Size]) -> Vec<Rect> {
         return Vec::new();
     }
     let gap = params.gap.max(0);
-    let mut rects = place(area, gap, params.ratio, minimums);
+    let mut rects = place(area, gap, params, minimums);
     if gap > 0 && !rects.iter().all(|r| r.is_visible()) {
-        rects = place(area, 0, params.ratio, minimums);
+        rects = place(area, 0, params, minimums);
     }
     for r in &mut rects {
         r.w = r.w.max(1);
@@ -112,30 +156,127 @@ pub fn tile(area: Rect, params: LayoutParams, minimums: &[Size]) -> Vec<Rect> {
     rects
 }
 
-fn place(area: Rect, gap: i32, ratio: MasterRatio, minimums: &[Size]) -> Vec<Rect> {
-    let inner = area.inset(gap);
-    match minimums.len() {
-        1 => vec![inner],
-        n if n < ROWS_FROM => master_stack(inner, gap, ratio, minimums),
-        _ => two_rows(inner, gap, minimums),
+/// Which way a split cuts a region.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Axis {
+    /// Side by side: the split divides the width.
+    Width,
+    /// One above the other: the split divides the height.
+    Height,
+}
+
+impl Axis {
+    /// Splits along the longer side; a square splits side by side.
+    const fn of(region: Rect) -> Self {
+        if region.w >= region.h {
+            Self::Width
+        } else {
+            Self::Height
+        }
+    }
+
+    const fn length(self, size: Size) -> i32 {
+        match self {
+            Self::Width => size.w,
+            Self::Height => size.h,
+        }
     }
 }
 
-fn master_stack(inner: Rect, gap: i32, ratio: MasterRatio, minimums: &[Size]) -> Vec<Rect> {
-    let (master, stack) = minimums.split_at(1);
-    let stack_min_w = stack.iter().map(|m| m.w).max().unwrap_or(0);
-    let (master_w, stack_w) = split_ratio(inner.w, gap, ratio, master[0].w, stack_min_w);
-    let stack_x = inner.x + master_w + gap;
+/// An even split, for every split after the first.
+const HALF: u8 = 50;
+
+fn place(area: Rect, gap: i32, params: LayoutParams, minimums: &[Size]) -> Vec<Rect> {
+    let inner = area.inset(gap);
+    if params.mode == LayoutMode::Dwindle || minimums.len() < GRID_FROM {
+        dwindle(inner, gap, params.ratio, minimums)
+    } else if Axis::of(inner) == Axis::Width {
+        two_rows(inner, gap, minimums)
+    } else {
+        // Two columns: the two-row grid of the area turned on its side, turned back.
+        let turned: Vec<Size> = minimums.iter().map(|m| Size::new(m.h, m.w)).collect();
+        two_rows(turn(inner), gap, &turned)
+            .into_iter()
+            .map(turn)
+            .collect()
+    }
+}
+
+/// `r` mirrored across the diagonal: x and y swap, and so do width and height.
+const fn turn(r: Rect) -> Rect {
+    Rect::new(r.y, r.x, r.h, r.w)
+}
+
+fn dwindle(inner: Rect, gap: i32, ratio: MasterRatio, minimums: &[Size]) -> Vec<Rect> {
+    let percents: Vec<u8> = (0..minimums.len().saturating_sub(1))
+        .map(|i| if i == 0 { ratio.percent() } else { HALF })
+        .collect();
+
+    // The direction of each split, from the area alone.
+    let mut axes = Vec::with_capacity(percents.len());
+    let mut region = inner;
+    for &percent in &percents {
+        let axis = Axis::of(region);
+        axes.push(axis);
+        region = cut(region, axis, gap, percent, 0, 0).1;
+    }
+
+    // needs[i]: the least size of the region holding windows i.., from the last window back.
+    let mut needs = vec![Size::default(); minimums.len()];
+    let mut need = Size::default();
+    for (i, m) in minimums.iter().enumerate().rev() {
+        let m = Size::new(m.w.max(0), m.h.max(0));
+        need = match axes.get(i) {
+            None => m,
+            Some(Axis::Width) => Size::new(
+                m.w.saturating_add(gap).saturating_add(need.w),
+                m.h.max(need.h),
+            ),
+            Some(Axis::Height) => Size::new(
+                m.w.max(need.w),
+                m.h.saturating_add(gap).saturating_add(need.h),
+            ),
+        };
+        needs[i] = need;
+    }
 
     let mut rects = Vec::with_capacity(minimums.len());
-    rects.push(Rect::new(inner.x, inner.y, master_w, inner.h));
-    let heights: Vec<i32> = stack.iter().map(|m| m.h).collect();
-    let mut y = inner.y;
-    for h in distribute(inner.h, gap, &heights) {
-        rects.push(Rect::new(stack_x, y, stack_w, h));
-        y += h + gap;
+    let mut region = inner;
+    for (i, (&axis, &percent)) in axes.iter().zip(&percents).enumerate() {
+        let (first, rest) = cut(
+            region,
+            axis,
+            gap,
+            percent,
+            axis.length(minimums[i]),
+            axis.length(needs[i + 1]),
+        );
+        rects.push(first);
+        region = rest;
     }
+    rects.push(region);
     rects
+}
+
+/// Cuts `region` in two along `axis`, `gap` apart: the first part (left or top) gets `percent`
+/// of the usable length, moved only as far as needed to respect both minimums, when both fit.
+fn cut(region: Rect, axis: Axis, gap: i32, percent: u8, min_a: i32, min_b: i32) -> (Rect, Rect) {
+    let total = match axis {
+        Axis::Width => region.w,
+        Axis::Height => region.h,
+    };
+    let usable = total - gap;
+    let (min_a, min_b) = (min_a.max(0), min_b.max(0));
+    let mut a = usable * i32::from(percent) / 100;
+    if min_a.saturating_add(min_b) <= usable {
+        a = a.clamp(min_a, usable - min_b);
+    }
+    let b = usable - a;
+    let Rect { x, y, w, h } = region;
+    match axis {
+        Axis::Width => (Rect::new(x, y, a, h), Rect::new(x + a + gap, y, b, h)),
+        Axis::Height => (Rect::new(x, y, w, a), Rect::new(x, y + a + gap, w, b)),
+    }
 }
 
 fn two_rows(inner: Rect, gap: i32, minimums: &[Size]) -> Vec<Rect> {
@@ -161,17 +302,6 @@ fn two_rows(inner: Rect, gap: i32, minimums: &[Size]) -> Vec<Rect> {
         y += h + gap;
     }
     rects
-}
-
-/// Splits `total` pixels between two parts separated by `gap`: the first gets `ratio` of it,
-/// moved only as far as needed to respect both minimums, when both fit.
-fn split_ratio(total: i32, gap: i32, ratio: MasterRatio, min_a: i32, min_b: i32) -> (i32, i32) {
-    let usable = total - gap;
-    let mut a = usable * i32::from(ratio.percent()) / 100;
-    if min_a.max(0) + min_b.max(0) <= usable {
-        a = a.clamp(min_a.max(0), usable - min_b.max(0));
-    }
-    (a, usable - a)
 }
 
 /// Splits `total` pixels into one length per entry of `minimums`, separated by `gap`.

@@ -2,10 +2,10 @@
 
 A small tiling window manager for Windows 11, written in Rust.
 
-ktwm arranges the normal app windows on each monitor: up to three in a **master/stack** layout (one
-large window on the left, the rest stacked on the right), four or more in **two rows** (2+2, 2+3,
-3+3, ...). Each monitor has nine workspaces, shown on a bar across its top, and a remote
-workspace where Remote Desktop and Hyper-V sessions float, never resized. You drive it
+ktwm arranges the normal app windows on each monitor: up to three in a **dwindle** layout (each new
+window takes half of the last tile: two side by side, a third under the second), four or more in a
+**grid** of two rows (2+2, 2+3, 3+3, ...); `Alt+Shift+T` switches to dwindle at every count. Each
+monitor has nine workspaces, shown on a bar across its top, and a remote workspace where Remote Desktop and Hyper-V sessions float, never resized. You drive it
 with `Alt+Shift` hotkeys. When you pause or quit, every window goes back where it was.
 
 > **Status: pre-MVP.** The docs describe the planned first version.
@@ -15,8 +15,9 @@ with `Alt+Shift` hotkeys. When you pause or quit, every window goes back where i
 | Keys | Action |
 | --- | --- |
 | `Alt+Shift+J` / `Alt+Shift+K` | Focus next / previous window |
-| `Alt+Shift+Enter` | Swap the focused window with the master (or top-left tile) |
-| `Alt+Shift+H` / `Alt+Shift+L` | Shrink / grow the master area (2–3 windows) |
+| `Alt+Shift+Enter` | Swap the focused window with the master (the first tile) |
+| `Alt+Shift+H` / `Alt+Shift+L` | Shrink / grow the master area |
+| `Alt+Shift+T` | Switch between the default layout and dwindle at every count |
 | `Alt+Shift+Space` | Float / tile the focused window |
 | `Alt+Shift+R` | Re-read the config file and re-tile now |
 | `Alt+Shift+P` | Pause (restore windows) / resume |

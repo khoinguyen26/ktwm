@@ -75,7 +75,7 @@ executable, class, and reason. To float it every time, add a `float` rule to you
   of the same class, which ktwm ignores.
 - **Minimum sizes**: some apps refuse to shrink below a minimum (VS Code and Teams, for example).
   ktwm notices on its settle pass, prints `will not shrink below WxH; making room`, and gives that
-  window the space it needs from the others in its column or row. Only when the minimums cannot all
+  window the space it needs from the windows beside it. Only when the minimums cannot all
   fit on the monitor do tiles overlap; ktwm never fights the app.
 - **Parked windows**: windows on hidden workspaces sit off-screen. Apps that redraw only while
   visible (Chromium, Electron) pause drawing there, which is harmless. An app that moves itself
