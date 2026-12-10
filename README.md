@@ -55,3 +55,7 @@ start ktwm with Windows, put a shortcut to `ktwmw.exe` in your Startup folder; s
 - [Development](docs/development.md)
 
 Contributors and agents: read [AGENTS.md](AGENTS.md) first.
+
+## License
+
+[MIT](LICENSE)
