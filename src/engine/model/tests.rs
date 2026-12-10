@@ -39,6 +39,7 @@ fn tile(window: isize, monitor: MonitorId) -> Seen {
         window: w(window),
         monitor: Some(monitor),
         tileable: true,
+        remote: false,
     }
 }
 
@@ -47,6 +48,7 @@ fn skip(window: isize, monitor: MonitorId) -> Seen {
         window: w(window),
         monitor: Some(monitor),
         tileable: false,
+        remote: false,
     }
 }
 
@@ -707,6 +709,7 @@ fn windows_seen_on_no_monitor_are_tiled_only_when_known() {
             window: w(9),
             monitor: None,
             tileable: true,
+            remote: false,
         }
     ]));
     model.suspend(w(2), None);
@@ -716,6 +719,7 @@ fn windows_seen_on_no_monitor_are_tiled_only_when_known() {
             window: w(2),
             monitor: None,
             tileable: true,
+            remote: false,
         },
         tile(3, M1)
     ]));
@@ -812,6 +816,7 @@ fn monitor_dropping_out_and_back_keeps_its_windows() {
             window: w(6),
             monitor: None,
             tileable: true,
+            remote: false,
         },
     ]);
     model.set_monitors(&[(M1, K1, LEFT), (M2, K2, RIGHT)]);
@@ -824,6 +829,7 @@ fn monitor_dropping_out_and_back_keeps_its_windows() {
             window: w(6),
             monitor: None,
             tileable: true,
+            remote: false,
         },
     ]);
     assert_eq!(arrangement(&model), before);

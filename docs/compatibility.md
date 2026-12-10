@@ -28,6 +28,7 @@ checked in this order; the first match wins. They are implemented in `src/engine
 | Reason | Rule |
 | --- | --- |
 | `owned` | has an owner (`GetWindow(GW_OWNER)`), such as dialogs and tool palettes, unless it is forced onto the taskbar (`WS_EX_APPWINDOW`) |
+| `remote` | a Remote Desktop session window (`mstsc.exe`, class `TscShellContainerClass`) or Hyper-V VM Connection window (`vmconnect.exe`, class starting `WindowsForms10.Window.`): floats on the [remote workspace](controls.md#remote-workspace). When such a window is maximized or full screen it shows `maximized` or `fullscreen` instead, and it is never un-maximized, not even by a scan |
 | `maximized` | you maximized it while ktwm runs; rejoins the layout at its old place when restored. Windows that are already maximized when ktwm starts, or when you press `Alt+Shift+R`, are un-maximized and tiled instead; pause and quit maximize them again |
 | `fullscreen` | no caption and covers its whole monitor (games, video); rejoins when restored |
 | `not-resizable` | no `WS_THICKFRAME`, such as splash screens and fixed-size dialogs |
@@ -43,6 +44,25 @@ executable, class, and reason, and refine the rule with a test in `src/engine/cl
 
 - **Elevated (admin) windows**: Windows blocks an unelevated process from moving them (UIPI). ktwm
   floats them. To tile them, run ktwm as administrator (your choice; not recommended for daily use).
+- **Remote Desktop and Hyper-V**: their sessions go to the
+  [remote workspace](controls.md#remote-workspace), because resizing their window resizes the
+  remote screen. Things to know:
+  - These apps can capture the keyboard, and then ktwm's hotkeys reach the remote machine while
+    the session has focus. Click the taskbar or another window to get them back.
+    - Remote Desktop captures it in full screen by default ("Apply Windows key combinations: Only
+      when using the full screen", `keyboardhook:i:2`). "On this computer" (`keyboardhook:i:0`)
+      never captures it.
+    - Hyper-V VM Connection captures it as its Hyper-V setting says (Hyper-V Manager → Hyper-V
+      Settings → Keyboard). With "Use on the virtual machine" it captures it **even when
+      windowed**, so `Alt+Shift+0`, which focuses a session, leaves you in the VM. Choose "Use on
+      the virtual machine only when running full screen" to keep ktwm's hotkeys while windowed.
+  - Moving a full-screen session off its monitor makes the app leave full screen, so ktwm never
+    parks one: it covers every workspace until you leave full screen.
+  - VM Connection started from an elevated Hyper-V Manager runs as administrator, so ktwm cannot
+    park it and floats it as `unmovable`. Members of the local **Hyper-V Administrators** group
+    can run it unelevated.
+  - Other remote clients (Windows App / `msrdc.exe`, VMware, VirtualBox, VNC) are not recognised
+    and tile like any app; `Ctrl+Alt+Shift+0` moves one to the remote workspace by hand.
 - **UWP / Store apps**: the managed window is the `ApplicationFrameWindow` owned by
   `ApplicationFrameHost.exe`, so `ktwm list` shows that executable, not the app's.
 - **Minimum sizes**: some apps refuse to shrink below a minimum (VS Code and Teams, for example).

@@ -14,12 +14,14 @@ registered, ktwm exits without moving any window.
 | `Alt+Shift+Enter` | Swap the focused window with the first one in layout order (the master, or the top-left tile); on that window, swap with the second |
 | `Alt+Shift+H` | Shrink the master area by 5% on every monitor (minimum 20%); affects monitors with 2–3 windows |
 | `Alt+Shift+L` | Grow the master area by 5% on every monitor (maximum 80%); affects monitors with 2–3 windows |
-| `Alt+Shift+Space` | Float the focused tiled window (it keeps its position), or tile a window you floated this way. Windows floated for another reason (dialogs, admin windows) stay floating |
+| `Alt+Shift+Space` | Float the focused tiled window (it keeps its position), or tile a window you floated this way. Windows floated for another reason (dialogs, admin windows) stay floating, and so do windows on the remote workspace |
 | `Alt+Shift+R` | Re-scan windows and re-tile every monitor, un-maximizing and tiling maximized windows |
 | `Alt+Shift+P` | Pause: restore every window and stop tiling. Press again to resume |
 | `Alt+Shift+Q` | Quit: restore every window, then exit |
 | `Alt+Shift+1` … `Alt+Shift+9` | Show workspace 1–9 on the focused monitor ([Workspaces](#workspaces)) |
 | `Ctrl+Alt+Shift+1` … `Ctrl+Alt+Shift+9` | Move the focused tiled window to workspace 1–9 on its monitor; you stay on the current workspace |
+| `Alt+Shift+0` | Show the remote workspace on the focused monitor ([Remote workspace](#remote-workspace)) |
+| `Ctrl+Alt+Shift+0` | Move the focused window to the remote workspace on its monitor, where it floats |
 
 `Alt+Shift` on its own is Windows' default shortcut for switching keyboard layouts. ktwm only
 registers `Alt+Shift+<key>` combinations, so that shortcut keeps working.
@@ -50,7 +52,8 @@ Each monitor's work area (the screen minus the taskbar) is tiled on its own, bel
 Windows keep their order:
 
 - A new window joins the end of the layout on the monitor it opens on, in the workspace shown
-  there.
+  there. Remote Desktop and Hyper-V windows go to the [remote workspace](#remote-workspace)
+  instead.
 - At startup, maximized windows are un-maximized and tiled.
 - A window you minimize or maximize while ktwm runs leaves the layout; restored, it returns to its
   old place in its workspace, unless you moved it to another monitor meanwhile (a maximized
@@ -85,7 +88,8 @@ windows there or open windows while one is shown.
   own, because the focused window closed or was minimized, the workspace stays and ktwm focuses
   a window on it instead.
 - Floating windows belong to no workspace and are never parked: a window you float with
-  `Alt+Shift+Space` stays visible on every workspace.
+  `Alt+Shift+Space` stays visible on every workspace. Windows floating on the
+  [remote workspace](#remote-workspace) are the exception: they belong to it.
 - A window dragged to another monitor joins that monitor's shown workspace. When a monitor is
   unplugged, each of its workspaces joins the same-numbered workspace of the primary monitor.
 - Pause and quit bring every window back on screen, parked ones included. Resume puts parked
@@ -93,6 +97,35 @@ windows there or open windows while one is shown.
   every window on workspace 1.
 - The [workspace bar](#workspace-bar) shows which workspace each monitor shows, and ktwm prints
   `monitor M shows workspace N` when a monitor switches.
+
+### Remote workspace
+
+Each monitor also has a **remote workspace**, after workspace 9, for Remote Desktop and Hyper-V
+sessions. Tiling them would resize the remote screen every time the layout changed, so windows on
+it float: ktwm never moves or resizes them while it is shown.
+
+- `Alt+Shift+0` shows it; `Ctrl+Alt+Shift+0` moves the focused window there. Any window can go
+  there and float.
+- Remote Desktop (`mstsc.exe`) and Hyper-V VM Connection (`vmconnect.exe`) session windows join it
+  by themselves: the remote window of a session that opens joins the remote workspace of its
+  monitor, and that monitor switches to it. At startup and on `Alt+Shift+R`, sessions ktwm does not
+  know yet join it too, but the monitor keeps showing its workspace (1 at startup), so they are
+  parked until you press `Alt+Shift+0`. Their dialogs (the connect dialog, settings) are handled
+  like any other window.
+- A window that opens while the remote workspace is shown joins it, like any new window joins the
+  shown workspace, and floats there.
+- When another workspace is shown, its windows are parked like any others, keeping their size.
+  When it is shown again, each comes back to exactly where it was.
+- `Alt+Shift+J` / `Alt+Shift+K` cycle through its windows in the order they joined.
+  `Alt+Shift+Enter` and `Alt+Shift+Space` do nothing there; to tile a session, move it to a
+  numbered workspace with `Ctrl+Alt+Shift+1` … `9`. It stays there until it closes.
+- A session in full screen (or maximized) is never parked: moving a full-screen session off its
+  monitor makes the app leave full screen. It stays on screen, on top of whatever workspace is
+  shown, until you leave full screen (`Ctrl+Alt+Break`, or the connection bar); it is then a
+  floating window on the remote workspace again. ktwm never un-maximizes a session, not even on a
+  scan.
+- Dragging one of its windows to another monitor moves it to that monitor's remote workspace,
+  which that monitor then shows.
 
 While any window is parked, ktwm keeps a recovery file so a crash cannot strand it off-screen; see
 [Recovery](recovery.md).
@@ -111,7 +144,7 @@ Tiled windows start one gap (8 px) below it, and its numbers sit in the middle.
 ```
 
 - It lists the workspace the monitor shows (white on a lighter grey block) and every other
-  workspace that holds windows (grey), in number order. A workspace holds windows when it has
+  workspace that holds windows (grey), in number order, with the remote workspace last as `RDP`. A workspace holds windows when it has
   tiled or parked windows, or a minimized or maximized one that will return to it; floating
   windows do not count. At startup it reads just `1`.
 - It is display only: clicking it does nothing and never takes focus. It has no taskbar button

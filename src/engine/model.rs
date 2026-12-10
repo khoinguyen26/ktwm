@@ -5,6 +5,10 @@
 //! A window the user minimizes or maximizes is *suspended*: it stays in its workspace's list, so
 //! it keeps its place however many others leave and come back (`Win+D` minimizes them all), but
 //! the layout, focus cycling and parking skip it until it is restored.
+//!
+//! Windows on the remote workspace ([`Workspace::REMOTE`]) are listed like tiled ones, so they are
+//! parked with it and cycled by focus, but the layout places none of them: they float where the
+//! user put them (`model/remote.rs`).
 
 use std::collections::HashMap;
 use std::fmt;
@@ -15,6 +19,7 @@ use super::layout::{LayoutParams, tile};
 use super::workspace::{WORKSPACES, Workspace};
 
 mod dock;
+mod remote;
 
 /// A top-level window: an `HWND`'s value. Only `src/win32/` converts between the two.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -55,8 +60,11 @@ pub struct Seen {
     /// The monitor the window is on; `None` when it is on no monitor (parked past the edge, or
     /// minimized to -32000,-32000), where Windows would only name the nearest one.
     pub monitor: Option<MonitorId>,
-    /// Classified [`Decision::Tile`](super::classify::Decision::Tile).
+    /// Classified [`Decision::Tile`](super::classify::Decision::Tile), or a remote-session window
+    /// in its normal state.
     pub tileable: bool,
+    /// A remote-session window ([`FloatReason::Remote`]): joins the remote workspace when new.
+    pub remote: bool,
 }
 
 /// How focus reached a window, judged by the window that had it before.
@@ -321,8 +329,8 @@ impl Model {
                         && self.has_monitor(m)
                         && self.workspace_of(window).is_some_and(|(home, _)| home != m) =>
                 {
-                    self.take(window);
-                    self.push_shown(window, m);
+                    let remote = self.take(window).is_some_and(|l| l.workspace.is_remote());
+                    self.push_home(window, m, remote);
                     self.minimums.remove(&window);
                     self.forget_merged(window);
                 }
@@ -355,8 +363,10 @@ impl Model {
     }
 
     /// Moves a tiled window to the end of another monitor's shown workspace (it was dragged
-    /// there). Refused while its monitor is detached or has just come back: then Windows moved
-    /// it, not the user. Its learned minimum size is dropped: the other monitor may scale it differently.
+    /// there); a window of the remote workspace goes to the other monitor's remote workspace,
+    /// which that monitor then shows. Refused while its monitor is detached or has just come
+    /// back: then Windows moved it, not the user. Its learned minimum size is dropped: the other
+    /// monitor may scale it differently.
     pub fn move_to(&mut self, window: WindowId, monitor: MonitorId) -> bool {
         if !self.is_tiled(window)
             || self.is_detached(window)
@@ -366,8 +376,8 @@ impl Model {
         {
             return false;
         }
-        self.take(window);
-        self.push_shown(window, monitor);
+        let remote = self.take(window).is_some_and(|l| l.workspace.is_remote());
+        self.push_home(window, monitor, remote);
         self.minimums.remove(&window);
         self.forget_merged(window);
         true
@@ -422,6 +432,8 @@ impl Model {
                 false
             } else if self.is_tiled(s.window) {
                 s.monitor.is_some_and(|m| self.move_to(s.window, m))
+            } else if s.remote {
+                self.add_remote(s.window, s.monitor)
             } else {
                 self.add(s.window, s.monitor)
             };
@@ -430,8 +442,12 @@ impl Model {
     }
 
     /// `Alt+Shift+Space`: floats a tiled window, or tiles a window the user floated on
-    /// `monitor`. Windows floated for any other reason, and suspended ones, are left alone.
+    /// `monitor`. Windows floated for any other reason, suspended ones, and those of the remote
+    /// workspace (they float already) are left alone.
     pub fn toggle_float(&mut self, window: WindowId, monitor: MonitorId) -> FloatToggle {
+        if self.on_remote(window) {
+            return FloatToggle::Unchanged;
+        }
         if self.is_tiled(window) {
             self.take(window);
             self.forget_merged(window);
@@ -475,8 +491,12 @@ impl Model {
 
     /// `Alt+Shift+Enter`: swaps `focused` with the first window in layout order (the master, or
     /// the top-left tile); that window swaps with the second. Suspended windows keep their places.
+    /// Nothing on the remote workspace, which has no layout.
     pub fn swap_with_master(&mut self, focused: WindowId) -> bool {
-        let Some(l) = self.locate_tiled(focused) else {
+        let Some(l) = self
+            .locate_tiled(focused)
+            .filter(|l| !l.workspace.is_remote())
+        else {
             return false;
         };
         let windows = &self.monitors[l.monitor].workspaces[l.workspace.index()];
@@ -501,12 +521,12 @@ impl Model {
 
     /// Where every window of the shown workspaces goes, monitor by monitor, in layout order,
     /// honouring learned minimum sizes where they fit. Parked and suspended windows are not
-    /// included.
+    /// included, nor the windows of a shown remote workspace: they float where they are.
     #[must_use]
     pub fn layout(&self) -> Vec<Placement> {
         self.monitors
             .iter()
-            .filter(|m| !m.detached)
+            .filter(|m| !m.detached && !m.shown.is_remote())
             .flat_map(|m| {
                 let windows = self.active(&m.workspaces[m.shown.index()]);
                 let minimums: Vec<Size> = windows.iter().map(|&w| self.minimum(w)).collect();

@@ -62,7 +62,8 @@ start one gap below it.
   (`#A0A0A0`), and the shown workspace in white on a lighter grey (`#484848`). An earlier blue
   block was replaced by the grey after the live test. Font: Segoe UI semibold, 9 pt, scaled with
   DPI. No config file, so these are constants like the gap and the ratio.
-- Numbers only: no titles, consistent with the privacy rules.
+- Numbers only, and the fixed label `RDP` for the remote workspace (`remote-workspace.md`), in a
+  cell two squares wide: no titles, consistent with the privacy rules.
 
 Alternatives:
 

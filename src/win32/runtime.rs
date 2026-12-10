@@ -14,14 +14,23 @@ use super::window::{Scanned, exe_of, frame_of, inspect_window, is_alive, monitor
 use super::{set_timer, timer};
 use crate::engine::bar::{height_for_dpi, labels, split};
 use crate::engine::{
-    Command, Context, Decision, FloatToggle, FocusChange, LayoutParams, Model, MonitorId,
-    MonitorKey, Rect, Seen, Size, WindowId, Workspace, classify, off_screen, parking_spot,
+    Command, Context, Decision, FloatReason, FloatToggle, FocusChange, LayoutParams, Model,
+    MonitorId, MonitorKey, Rect, Seen, Size, WindowId, Workspace, classify, off_screen,
+    parking_spot,
 };
 use crate::list::format_rect;
 
 /// Settle passes after one layout change: enough for windows finishing an un-maximize
 /// animation, bounded so an app that keeps moving itself cannot loop ktwm.
 const SETTLE_PASSES: u8 = 4;
+
+/// Whether a decision puts a window on a workspace: tiled, or floating on the remote workspace.
+fn listed(decision: Decision) -> bool {
+    matches!(
+        decision,
+        Decision::Tile | Decision::Float(FloatReason::Remote)
+    )
+}
 
 /// What the message loop should do after a command.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -144,10 +153,14 @@ impl Runtime {
         self.model.forget_minimums();
         let seen: Vec<Seen> = scan(&self.monitors)
             .into_iter()
-            .map(|s| Seen {
-                window: s.id,
-                monitor: self.seen_on(&s),
-                tileable: classify(&s.facts, Context::Scan) == Decision::Tile,
+            .map(|s| {
+                let decision = classify(&s.facts, Context::Scan);
+                Seen {
+                    window: s.id,
+                    monitor: self.seen_on(&s),
+                    tileable: listed(decision),
+                    remote: decision == Decision::Float(FloatReason::Remote),
+                }
             })
             .collect();
         self.model.sync(&seen);
@@ -219,20 +232,52 @@ impl Runtime {
         };
         if self.model.is_parked(id) {
             // ktwm's own parking moves it around; only a minimize or hide matters.
-            return match classify(&window.facts, Context::Event) {
-                Decision::Tile => false,
-                _ => self.model.suspend(id, None),
+            return if listed(classify(&window.facts, Context::Event)) {
+                false
+            } else {
+                self.model.suspend(id, None)
             };
         }
         let seen_on = self.seen_on(&window);
         match classify(&window.facts, Context::Event) {
-            Decision::Tile if self.model.is_tiled(id) => {
+            d if listed(d) && self.model.is_tiled(id) => {
                 seen_on.is_some_and(|monitor| self.model.move_to(id, monitor))
             }
-            Decision::Tile => self.model.add(id, seen_on),
+            Decision::Float(FloatReason::Remote) if !self.model.knows(id) => {
+                self.open_remote(id, seen_on)
+            }
+            d if listed(d) => self.model.add(id, seen_on),
             // Minimized, maximized, hidden, cloaked...: keep its place for when it comes back.
             _ => self.model.suspend(id, seen_on),
         }
+    }
+
+    /// A remote-session window opened: it joins the remote workspace of its monitor, which then
+    /// shows it, so the window does not vanish as it opens.
+    fn open_remote(&mut self, id: WindowId, seen_on: Option<MonitorId>) -> bool {
+        let Some(monitor) = seen_on else {
+            return false;
+        };
+        let previous = self.model.shown(monitor);
+        if !self.model.add_remote(id, Some(monitor)) {
+            return false;
+        }
+        let exe = exe_of(id).unwrap_or_else(|| "?".into());
+        eprintln!("ktwm: {id} ({exe}) joined workspace {}", Workspace::REMOTE);
+        if let Some(old) = previous
+            && let Some(fg) = self.foreground
+            && self.model.workspace_of(fg) == Some((monitor, old))
+        {
+            self.last_focus.insert((monitor, old), fg);
+        }
+        if self.model.show(monitor, Workspace::REMOTE) {
+            eprintln!(
+                "ktwm: monitor {} shows workspace {} (a remote session opened)",
+                self.monitor_number(monitor),
+                Workspace::REMOTE
+            );
+        }
+        true
     }
 
     /// Every known window's monitor, to report which ones changed monitor.
@@ -422,6 +467,7 @@ impl Runtime {
             self.apply_layout(settle);
             return;
         }
+        self.return_floating();
         self.park_hidden();
         self.update_bars();
         if moved && settle {
@@ -436,6 +482,40 @@ impl Runtime {
             if let Some(shown) = self.model.shown(m.id) {
                 let labels = labels(shown, &self.model.occupied(m.id));
                 self.bars.set_labels(m.id, &labels, gap);
+            }
+        }
+    }
+
+    /// Brings the windows of shown remote workspaces back on screen, where they were when they
+    /// were parked. They are never resized to a tile.
+    fn return_floating(&mut self) {
+        let gap = self.model.params().gap.max(0);
+        for id in self.model.shown_floating() {
+            if self.dry_run {
+                if self.printed_parked.remove(&id) {
+                    let exe = exe_of(id).unwrap_or_else(|| "?".into());
+                    println!("would return {id} ({exe}) to where it was");
+                }
+                continue;
+            }
+            // Only for a window ktwm did not park itself: the top-left of its monitor's tiles.
+            let fallback = self
+                .model
+                .monitor_of(id)
+                .and_then(|m| self.monitors.iter().find(|x| x.id == m))
+                .map_or((0, 0), |m| {
+                    let (_, tiles) = split(m.work_area, height_for_dpi(m.dpi));
+                    (tiles.x + gap, tiles.y + gap)
+                });
+            match place::return_parked(id, fallback) {
+                Placed::Unchanged | Placed::Moved => {}
+                Placed::Denied => {
+                    eprintln!(
+                        "ktwm: Windows refused to move {id} (running as administrator?); floating it"
+                    );
+                    self.model.mark_unmovable(id);
+                }
+                Placed::Failed(reason) => eprintln!("ktwm: could not move {id}: {reason}"),
             }
         }
     }
@@ -456,7 +536,7 @@ impl Runtime {
                 }
                 continue;
             }
-            match place::park(id, spot, &bounds) {
+            match place::park(id, spot, &bounds, self.model.on_remote(id)) {
                 Placed::Unchanged | Placed::Moved => {}
                 Placed::Denied => {
                     eprintln!(

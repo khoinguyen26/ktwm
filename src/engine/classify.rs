@@ -17,6 +17,26 @@ pub const SHELL_CLASSES: &[&str] = &[
     "XamlExplorerHostIslandWindow",
 ];
 
+/// How [`REMOTE_APPS`] matches a window class.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ClassMatch {
+    Exact(&'static str),
+    Prefix(&'static str),
+}
+
+/// Remote-session windows, by executable and window class: they float on their monitor's remote
+/// workspace instead of tiling (`docs/design/remote-workspace.md`). Matching the class too picks
+/// the session window and leaves the apps' dialogs to the other rules. `vmconnect` is a Windows
+/// Forms app, whose class names end in a part generated at run time
+/// (`WindowsForms10.Window.8.app.0.aa0c13_r9_ad1`), so only their prefix is matched.
+pub const REMOTE_APPS: &[(&str, ClassMatch)] = &[
+    ("mstsc.exe", ClassMatch::Exact("TscShellContainerClass")),
+    (
+        "vmconnect.exe",
+        ClassMatch::Prefix("WindowsForms10.Window."),
+    ),
+];
+
 /// What the Win32 layer knows about a top-level window. No title: only whether it has one.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct WindowFacts {
@@ -26,6 +46,9 @@ pub struct WindowFacts {
     pub cloaked: bool,
     /// `GetClassNameW`.
     pub class: String,
+    /// The executable's file name (`QueryFullProcessImageNameW`), such as `mstsc.exe`; empty
+    /// when the process cannot be queried.
+    pub exe: String,
     /// The window belongs to ktwm's own process.
     pub own_process: bool,
     /// `WS_EX_TOOLWINDOW`.
@@ -72,6 +95,9 @@ pub enum FloatReason {
     Maximized,
     Fullscreen,
     NotResizable,
+    /// A remote-session window ([`REMOTE_APPS`]) in its normal state: it floats on its monitor's
+    /// remote workspace.
+    Remote,
     /// Floated with `Alt+Shift+Space`. Set by the model, never by [`classify`].
     User,
     /// Moving it failed (usually an elevated window). Set by the model, never by [`classify`].
@@ -110,6 +136,7 @@ impl FloatReason {
             Self::Maximized => "maximized",
             Self::Fullscreen => "fullscreen",
             Self::NotResizable => "not-resizable",
+            Self::Remote => "remote",
             Self::User => "user",
             Self::Unmovable => "unmovable",
         }
@@ -168,6 +195,15 @@ pub fn classify(facts: &WindowFacts, context: Context) -> Decision {
 
     if facts.owned && !facts.app_window {
         Float(FloatReason::Owned)
+    } else if is_remote(facts) {
+        // Never adopted when maximized: un-maximizing would resize the remote screen.
+        if facts.maximized {
+            Float(FloatReason::Maximized)
+        } else if is_fullscreen(facts) {
+            Float(FloatReason::Fullscreen)
+        } else {
+            Float(FloatReason::Remote)
+        }
     } else if facts.maximized && context == Context::Event {
         Float(FloatReason::Maximized)
     } else if !facts.maximized && is_fullscreen(facts) {
@@ -179,6 +215,19 @@ pub fn classify(facts: &WindowFacts, context: Context) -> Decision {
     } else {
         Tile
     }
+}
+
+/// Whether the window is a remote session's window ([`REMOTE_APPS`]). The executable is
+/// compared ignoring case.
+#[must_use]
+pub fn is_remote(facts: &WindowFacts) -> bool {
+    REMOTE_APPS.iter().any(|&(exe, class)| {
+        facts.exe.eq_ignore_ascii_case(exe)
+            && match class {
+                ClassMatch::Exact(name) => facts.class == name,
+                ClassMatch::Prefix(prefix) => facts.class.starts_with(prefix),
+            }
+    })
 }
 
 /// Covers its whole monitor without a caption: games, videos, kiosk-style apps.
@@ -385,8 +434,82 @@ mod tests {
         assert_eq!(both(&facts), floated(FloatReason::Owned));
     }
 
+    /// A windowed Remote Desktop session, as `ktwm list` showed it.
+    fn rdp() -> WindowFacts {
+        WindowFacts {
+            exe: "mstsc.exe".into(),
+            class: "TscShellContainerClass".into(),
+            frame: Rect::new(122, 82, 1482, 905),
+            ..app()
+        }
+    }
+
+    /// A windowed Hyper-V VM Connection, as `ktwm list` showed it: not resizable.
+    fn vm() -> WindowFacts {
+        WindowFacts {
+            exe: "vmconnect.exe".into(),
+            class: "WindowsForms10.Window.8.app.0.aa0c13_r9_ad1".into(),
+            resizable: false,
+            frame: Rect::new(1, 39, 1922, 1184),
+            ..app()
+        }
+    }
+
+    #[test]
+    fn remote_sessions_float_on_the_remote_workspace() {
+        assert_eq!(both(&rdp()), floated(FloatReason::Remote));
+        assert_eq!(both(&vm()), floated(FloatReason::Remote));
+        let upper = WindowFacts {
+            exe: "MSTSC.EXE".into(),
+            ..rdp()
+        };
+        assert_eq!(both(&upper), floated(FloatReason::Remote));
+    }
+
+    #[test]
+    fn remote_apps_other_windows_follow_the_usual_rules() {
+        // mstsc's connect dialog, a vmconnect dialog it owns, a class from another app.
+        let dialog = WindowFacts {
+            class: "#32770".into(),
+            ..rdp()
+        };
+        assert_eq!(both(&dialog), Decision::Tile);
+        let owned = WindowFacts {
+            owned: true,
+            ..vm()
+        };
+        assert_eq!(both(&owned), floated(FloatReason::Owned));
+        let other_app = WindowFacts {
+            exe: "CylanceUI.exe".into(),
+            ..vm()
+        };
+        assert_eq!(both(&other_app), floated(FloatReason::NotResizable));
+        let bar = WindowFacts {
+            class: "BBarWindowClass".into(),
+            tool_window: true,
+            ..vm()
+        };
+        assert_eq!(both(&bar), ignored(IgnoreReason::ToolWindow));
+    }
+
+    #[test]
+    fn full_screen_and_maximized_remote_sessions_are_never_adopted() {
+        let full_screen = WindowFacts {
+            has_caption: false,
+            frame: MONITOR,
+            ..rdp()
+        };
+        assert_eq!(both(&full_screen), floated(FloatReason::Fullscreen));
+        let maximized = WindowFacts {
+            maximized: true,
+            ..vm()
+        };
+        assert_eq!(both(&maximized), floated(FloatReason::Maximized));
+    }
+
     #[test]
     fn decisions_print_as_list_shows_them() {
+        assert_eq!(floated(FloatReason::Remote).to_string(), "float (remote)");
         assert_eq!(Decision::Tile.to_string(), "tile");
         assert_eq!(
             floated(FloatReason::NotResizable).to_string(),

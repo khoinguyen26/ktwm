@@ -131,7 +131,9 @@ SetWindowPos(hwnd, None, x, y, w, h,
   top-left is at the virtual screen's right edge and top (`engine::parking_spot`). Fully off-screen
   is allowed on Windows (unlike macOS); keep the size so unparking does not trigger a resize.
 - Write the recovery file **before** the move; remove the window from it after it is placed on
-  screen again. The file holds `WINDOWPLACEMENT` values from before ktwm first touched the window.
+  screen again. Windows of the remote workspace float: `park(.., floating: true)` records their
+  placement again and remembers their `GetWindowRect` each time they leave the screen, and
+  `return_parked` moves them back to that rect instead of a tile. The file holds `WINDOWPLACEMENT` values from before ktwm first touched the window.
 - `MonitorFromWindow` on a parked window returns the nearest (rightmost) monitor: never use it to
   reassign a parked window. Its location events are ktwm's own writes; ignore them.
 - `SW_HIDE` breaks some apps (komorebi calls it end of life because of Electron apps), and

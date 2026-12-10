@@ -8,12 +8,15 @@ adapted to Win32 and kept deliberately small.
 ## Scope
 
 - Goal: tile the normal app windows on each monitor (master/stack up to three, two rows from four),
-  with nine workspaces per monitor shown on a display-only bar (`docs/design/bar.md`), driven by
-  hotkeys, and always give windows back on pause, quit, or after a crash. Nothing more until that
-  is solid.
+  with nine workspaces per monitor shown on a display-only bar (`docs/design/bar.md`), plus a
+  remote workspace where Remote Desktop and Hyper-V sessions float
+  (`docs/design/remote-workspace.md`), driven by hotkeys, and always give windows back on pause,
+  quit, or after a crash. Nothing more until that is solid.
 - Out of scope for the MVP (do not add without discussing first): virtual-desktop integration, any
-  UI beyond the workspace bar (clicks, titles, widgets), animations, a config file, per-app rules,
-  mouse-drag reordering, a tray icon beyond quit/pause, auto-update.
+  UI beyond the workspace bar (clicks, titles, widgets), animations, a config file, per-app rules
+  (the built-in `REMOTE_APPS` list in `src/engine/classify.rs` is the one exception: two apps,
+  extended only after a discussion), mouse-drag reordering, a tray icon beyond quit/pause,
+  auto-update.
 - Status: pre-MVP. `docs/` describe the planned MVP; code must match them, and they must be updated
   in the same change when the behavior differs.
 

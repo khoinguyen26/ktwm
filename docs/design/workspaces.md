@@ -9,7 +9,8 @@ keeps the reasoning. Where the two differ, those docs and the code win.
 Several sets of tiled windows per monitor, switched with a hotkey, with the same safety promise as
 today: pause, quit and crashes never leave a window lost.
 
-Not in scope: a bar or workspace indicator UI, named workspaces, per-app routing rules, saving
+Not in scope (the bar and the remote workspace came later: `bar.md`, `remote-workspace.md`): a
+bar or workspace indicator UI, named workspaces, per-app routing rules, saving
 workspaces across restarts, Windows virtual-desktop integration.
 
 ## What other tiling managers do

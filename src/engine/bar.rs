@@ -73,22 +73,42 @@ pub struct Bar {
     pub cells: Vec<Rect>,
 }
 
-/// Lays out `count` labels on a bar at `rect` (from [`split`]): square cells as tall as the bar,
-/// side by side, the group centered in the bar. Labels that do not fit with at least `inset`
-/// pixels to spare at each end (the layout gap) are left out.
+impl Label {
+    /// How many squares wide its cell is: one for a number, two for `RDP`.
+    #[must_use]
+    pub const fn squares(self) -> i32 {
+        if self.workspace.is_remote() { 2 } else { 1 }
+    }
+}
+
+/// Lays out `labels` on a bar at `rect` (from [`split`]): cells as tall as the bar, square for a
+/// number and two squares wide for `RDP` ([`Label::squares`]), side by side, the group centered in
+/// the bar. Labels that do not fit with at least `inset` pixels to spare at each end (the layout
+/// gap) are left out, from the end.
 #[must_use]
-pub fn place(rect: Rect, count: usize, inset: i32) -> Bar {
+pub fn place(rect: Rect, labels: &[Label], inset: i32) -> Bar {
     let side = rect.h.max(0);
     let room = rect.w - 2 * inset.max(0);
-    let fit = if side > 0 && room > 0 { room / side } else { 0 };
-    let n = i32::try_from(count).unwrap_or(i32::MAX).min(fit);
-    let start = (rect.w - n * side) / 2;
-    Bar {
-        rect,
-        cells: (0..n)
-            .map(|i| Rect::new(start + i * side, 0, side, side))
-            .collect(),
+    let mut widths = Vec::with_capacity(labels.len());
+    let mut used = 0;
+    for label in labels {
+        let width = side * label.squares();
+        if side == 0 || used + width > room {
+            break;
+        }
+        used += width;
+        widths.push(width);
     }
+    let mut x = (rect.w - used) / 2;
+    let cells = widths
+        .into_iter()
+        .map(|width| {
+            let cell = Rect::new(x, 0, width, side);
+            x += width;
+            cell
+        })
+        .collect();
+    Bar { rect, cells }
 }
 
 #[cfg(test)]
@@ -158,9 +178,20 @@ mod tests {
         assert_eq!(labels(ws(1), &[]).len(), 1);
     }
 
+    /// `count` labels for workspaces 1, 2, 3...
+    fn numbers(count: usize) -> Vec<Label> {
+        (1..=9)
+            .take(count)
+            .map(|n| Label {
+                workspace: ws(n),
+                shown: false,
+            })
+            .collect()
+    }
+
     #[test]
     fn labels_are_centered_in_the_bar() {
-        let bar = place(Rect::new(1920, 0, 1920, 24), 3, 8);
+        let bar = place(Rect::new(1920, 0, 1920, 24), &numbers(3), 8);
         assert_eq!(bar.rect, Rect::new(1920, 0, 1920, 24));
         assert_eq!(
             bar.cells,
@@ -176,7 +207,7 @@ mod tests {
     fn labels_stay_centered_as_the_list_changes() {
         let rect = Rect::new(0, 0, 1000, 24);
         for count in 1..=9 {
-            let cells = place(rect, count, 8).cells;
+            let cells = place(rect, &numbers(count), 8).cells;
             let (first, last) = (cells[0], cells[count - 1]);
             assert!(
                 (first.x - (rect.w - last.right())).abs() <= 1,
@@ -187,8 +218,36 @@ mod tests {
 
     #[test]
     fn labels_that_do_not_fit_are_dropped() {
-        assert_eq!(place(Rect::new(0, 0, 64, 24), 9, 8).cells.len(), 2);
-        assert!(place(Rect::new(0, 0, 1920, 0), 3, 8).cells.is_empty());
-        assert!(place(Rect::new(0, 0, 10, 24), 3, 8).cells.is_empty());
+        assert_eq!(
+            place(Rect::new(0, 0, 64, 24), &numbers(9), 8).cells.len(),
+            2
+        );
+        assert!(
+            place(Rect::new(0, 0, 1920, 0), &numbers(3), 8)
+                .cells
+                .is_empty()
+        );
+        assert!(
+            place(Rect::new(0, 0, 10, 24), &numbers(3), 8)
+                .cells
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn the_remote_workspace_comes_last_in_a_double_cell() {
+        let got = labels(Workspace::REMOTE, &[ws(2)]);
+        let shown: Vec<(String, bool)> = got
+            .iter()
+            .map(|l| (l.workspace.to_string(), l.shown))
+            .collect();
+        assert_eq!(shown, vec![("2".into(), false), ("RDP".into(), true)]);
+        let bar = place(Rect::new(0, 0, 1000, 24), &got, 8);
+        assert_eq!(
+            bar.cells,
+            vec![Rect::new(464, 0, 24, 24), Rect::new(488, 0, 48, 24)]
+        );
+        // Room for one square only: RDP is dropped rather than squeezed.
+        assert_eq!(place(Rect::new(0, 0, 60, 24), &got, 8).cells.len(), 1);
     }
 }

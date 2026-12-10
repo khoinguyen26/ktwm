@@ -35,6 +35,9 @@ thread_local! {
     static ORIGINAL: RefCell<HashMap<WindowId, WINDOWPLACEMENT>> = RefCell::new(HashMap::new());
     /// Windows ktwm has parked off-screen; mirrored in the recovery file.
     static PARKED: RefCell<HashMap<WindowId, Identity>> = RefCell::new(HashMap::new());
+    /// Where each parked window was on screen (`GetWindowRect`) when ktwm moved it off, so a
+    /// window of the remote workspace can go back there ([`return_parked`]).
+    static PARKED_FROM: RefCell<HashMap<WindowId, Rect>> = RefCell::new(HashMap::new());
 }
 
 /// What [`place`] or [`park`] did.
@@ -85,25 +88,73 @@ pub fn place(id: WindowId, target: Rect) -> Placed {
 /// Parks a window of a hidden workspace: moves it, keeping its size, so its top-left corner is at
 /// `spot` (from [`crate::engine::parking_spot`]) and no part of it shows on `monitors`. It is
 /// written to the recovery file first. A window already off every monitor is left where it is.
-pub fn park(id: WindowId, spot: (i32, i32), monitors: &[Rect]) -> Placed {
+///
+/// A `floating` window (one of the remote workspace) is restored to where it was when it was last
+/// parked, not to where it was before ktwm first touched it: its placement is recorded again,
+/// and its rect remembered for [`return_parked`], each time it leaves the screen.
+pub fn park(id: WindowId, spot: (i32, i32), monitors: &[Rect], floating: bool) -> Placed {
     let handle = hwnd(id);
-    record(id);
+    let window = window_rect(handle);
+    let on_screen = !off_screen(window, monitors);
+    let recorded_again = floating && on_screen && record_again(id);
+    if !recorded_again {
+        record(id);
+    }
     let newly = PARKED.with(|p| !p.borrow().contains_key(&id));
     if newly {
         let (pid, exe, class) = identity(id);
         let exe = exe.unwrap_or_default();
         PARKED.with(|p| p.borrow_mut().insert(id, Identity { pid, exe, class }));
+    }
+    if newly || recorded_again {
         save_parked();
     }
     let maximized = un_maximize(id);
-    if !maximized && off_screen(window_rect(handle), monitors) {
+    if !maximized && !on_screen {
         return Placed::Unchanged;
+    }
+    if on_screen {
+        PARKED_FROM.with(|p| p.borrow_mut().insert(id, window));
     }
     let (x, y) = spot;
     // SAFETY: plain values; the move is posted to the window's own thread.
     let placed = moved(unsafe { SetWindowPos(handle, None, x, y, 0, 0, ASYNC_MOVE | SWP_NOSIZE) });
     if matches!(placed, Placed::Denied | Placed::Failed(_)) {
         unpark(id);
+    }
+    placed
+}
+
+/// Brings a parked window of a shown remote workspace back where it was when it was parked,
+/// position and size, or to `fallback` (keeping its size) when ktwm found it off-screen already.
+/// Then ktwm forgets its placement: the window floats wherever the user puts it, and pause and
+/// quit leave it there. A window that is not parked is left alone.
+pub fn return_parked(id: WindowId, fallback: (i32, i32)) -> Placed {
+    if !PARKED.with(|p| p.borrow().contains_key(&id)) {
+        return Placed::Unchanged;
+    }
+    let handle = hwnd(id);
+    let from = PARKED_FROM.with(|p| p.borrow().get(&id).copied());
+    let result = match from {
+        // SAFETY: plain values; the move is posted to the window's own thread.
+        Some(r) => unsafe { SetWindowPos(handle, None, r.x, r.y, r.w, r.h, ASYNC_MOVE) },
+        // SAFETY: as above.
+        None => unsafe {
+            SetWindowPos(
+                handle,
+                None,
+                fallback.0,
+                fallback.1,
+                0,
+                0,
+                ASYNC_MOVE | SWP_NOSIZE,
+            )
+        },
+    };
+    let placed = moved(result);
+    if matches!(placed, Placed::Moved) {
+        unpark(id);
+        ORIGINAL.with(|o| o.borrow_mut().remove(&id));
     }
     placed
 }
@@ -132,21 +183,29 @@ fn moved(result: windows::core::Result<()>) -> Placed {
 /// Records a window's current placement, unless it already has one.
 fn record(id: WindowId) {
     let known = ORIGINAL.with(|o| o.borrow().contains_key(&id));
-    if known {
-        return;
+    if !known {
+        record_again(id);
     }
+}
+
+/// Records a window's current placement, replacing any recorded before. Returns whether it could
+/// be read.
+fn record_again(id: WindowId) -> bool {
     let mut placement = WINDOWPLACEMENT {
         length: size_of::<WINDOWPLACEMENT>() as u32,
         ..Default::default()
     };
     // SAFETY: writes one WINDOWPLACEMENT with `length` set, as the API requires.
-    if unsafe { GetWindowPlacement(hwnd(id), &raw mut placement) }.is_ok() {
+    let read = unsafe { GetWindowPlacement(hwnd(id), &raw mut placement) }.is_ok();
+    if read {
         ORIGINAL.with(|o| o.borrow_mut().insert(id, placement));
     }
+    read
 }
 
 /// Takes a window off the parked list (and the recovery file) if it was on it.
 fn unpark(id: WindowId) {
+    PARKED_FROM.with(|p| p.borrow_mut().remove(&id));
     let was_parked = PARKED.with(|p| p.borrow_mut().remove(&id).is_some());
     if was_parked {
         save_parked();
@@ -226,6 +285,10 @@ fn finish(
     saved: &HashMap<WindowId, WINDOWPLACEMENT>,
     mut parked: HashMap<WindowId, Identity>,
 ) -> usize {
+    // Fails quietly when borrowed (a panic inside `park`); nothing reads it after a restore.
+    let _cleared = PARKED_FROM
+        .try_with(|p| p.try_borrow_mut().map(|mut p| p.clear()))
+        .is_ok();
     let (restored, failed) = restore(saved);
     parked.retain(|id, _| failed.contains(id));
     save(&records(&parked, saved));

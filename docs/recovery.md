@@ -17,6 +17,10 @@ maximized:
 - `--exit-after` expiring
 - a panic inside ktwm (it restores, then exits)
 
+Windows on the [remote workspace](controls.md#remote-workspace) are the exception: ktwm records
+their placement again each time it parks one, so a parked remote window comes back to where it last
+was on screen, and one that is on screen is not touched, because ktwm never moved it.
+
 Restoring does not activate the windows, so focus stays where it was (maximizing has no
 non-activating form, so windows that were maximized take focus briefly).
 
@@ -27,7 +31,7 @@ if one of them was parked, it stays in the recovery file.
 
 While at least one window is parked, ktwm keeps `%LOCALAPPDATA%\ktwm\parked.tsv`, one line per
 parked window: its HWND, process ID, executable name, class name, and the placement it had before
-ktwm first moved it. It never contains window titles. The file is written before a window is first
+ktwm first moved it (for a window of the remote workspace: before ktwm last parked it). It never contains window titles. The file is written before a window is first
 parked, and deleted as soon as nothing is parked, so after a clean exit it does not exist.
 
 ## After a Crash or a Kill

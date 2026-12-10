@@ -129,7 +129,7 @@ impl Bars {
         let Some(bar) = self.bars.get_mut(&monitor) else {
             return;
         };
-        let placed = place(bar.strip, labels.len(), inset);
+        let placed = place(bar.strip, labels, inset);
         if !placed.rect.is_visible() {
             return;
         }

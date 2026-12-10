@@ -4,8 +4,8 @@ ktwm is a minimal, pre-MVP tiling window manager:
 
 - **Fixed layouts**: master/stack for 2–3 windows, two rows for 4 or more, chosen by the window
   count. No BSP, columns, or monocle mode, and no way to pick a layout.
-- **Workspaces are ktwm's own**: nine per monitor, numbered, not named, and not remembered after
-  quitting. They are separate from Windows virtual desktops,
+- **Workspaces are ktwm's own**: nine numbered ones per monitor plus the remote workspace (`RDP`),
+  not renamable, and not remembered after quitting. They are separate from Windows virtual desktops,
   which ktwm ignores (windows on other desktops are cloaked, so they are skipped until shown); there
   is no public API for moving other apps' windows between virtual desktops.
 - **Parked windows stay in the taskbar and `Alt+Tab`**: workspaces hide windows by moving them
@@ -15,7 +15,11 @@ ktwm is a minimal, pre-MVP tiling window manager:
 - **No config file**: hotkeys, the gap (8 px), the master ratio (55%), and the bar's size and
   colours are fixed at build time.
 - **No per-app rules**: classification is heuristic ([Compatibility](compatibility.md)); a wrongly
-  tiled app can be floated by hand with `Alt+Shift+Space`.
+  tiled app can be floated by hand with `Alt+Shift+Space`. The only apps ktwm knows by name are
+  Remote Desktop (`mstsc.exe`) and Hyper-V VM Connection (`vmconnect.exe`), which go to the
+  remote workspace; other remote clients (Windows App, VMware, VirtualBox, VNC) tile like any app.
+- **Full-screen remote sessions cover every workspace**: ktwm cannot park them without ending full
+  screen, so they stay on screen until you leave full screen.
 - **No mouse integration**: dragging a tiled window does not reorder it; the next re-tile snaps it
   back.
 - **No Win-key hotkeys**: Windows reserves most `Win+` combinations, and overriding them needs a

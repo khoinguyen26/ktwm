@@ -36,7 +36,7 @@ pub enum Modifiers {
 pub enum Key {
     /// An uppercase ASCII letter; its code is also its Windows virtual-key code.
     Letter(char),
-    /// A digit `1`–`9` on the main keyboard row.
+    /// A digit `0`–`9` on the main keyboard row (`0` is the remote workspace).
     Digit(u8),
     Enter,
     Space,
@@ -116,11 +116,11 @@ mod tests {
     }
 
     #[test]
-    fn keys_are_uppercase_letters_or_digits_one_to_nine() {
+    fn keys_are_uppercase_letters_or_digits() {
         for b in BINDINGS.iter() {
             match b.key {
                 Key::Letter(c) => assert!(c.is_ascii_uppercase(), "{c}"),
-                Key::Digit(d) => assert!((1..=9).contains(&d), "{d}"),
+                Key::Digit(d) => assert!(d <= 9, "{d}"),
                 Key::Enter | Key::Space => {}
             }
         }
@@ -147,6 +147,14 @@ mod tests {
         assert_eq!(
             find(Command::SendToWorkspace(three)).as_deref(),
             Some("Ctrl+Alt+Shift+3")
+        );
+        assert_eq!(
+            find(Command::ShowWorkspace(Workspace::REMOTE)).as_deref(),
+            Some("Alt+Shift+0")
+        );
+        assert_eq!(
+            find(Command::SendToWorkspace(Workspace::REMOTE)).as_deref(),
+            Some("Ctrl+Alt+Shift+0")
         );
     }
 }

@@ -120,10 +120,12 @@ fn inspect(hwnd: HWND, own_pid: u32, monitors: &[Monitor]) -> Scanned {
     let ex_style = window_long(hwnd, GWL_EXSTYLE);
     let pid = process_id(hwnd);
     let monitor = monitor_of(hwnd);
+    let exe = exe_name(pid);
     let facts = WindowFacts {
         visible: is_visible(hwnd),
         cloaked: is_cloaked(hwnd),
         class: class_name(hwnd),
+        exe: exe.clone().unwrap_or_default(),
         own_process: pid == own_pid,
         tool_window: ex_style & WS_EX_TOOLWINDOW.0 != 0,
         no_activate: ex_style & WS_EX_NOACTIVATE.0 != 0,
@@ -143,7 +145,7 @@ fn inspect(hwnd: HWND, own_pid: u32, monitors: &[Monitor]) -> Scanned {
     Scanned {
         id: window_id(hwnd),
         monitor,
-        exe: exe_name(pid),
+        exe,
         facts,
     }
 }
