@@ -7,6 +7,7 @@ use super::Runtime;
 use crate::config;
 use crate::engine::bar::height_for_dpi;
 use crate::engine::{MonitorId, WindowFacts, WindowId};
+use crate::win32::alert::alert;
 use crate::win32::place::{self, Placed};
 
 impl Runtime {
@@ -118,10 +119,10 @@ impl Runtime {
                     path.display()
                 );
             }
-            Err(e) => eprintln!(
-                "ktwm: {e}; keeping the {} read before",
+            Err(e) => alert(&format!(
+                "{e}; keeping the {} read before",
                 config::count(&self.rules)
-            ),
+            )),
         }
     }
 }

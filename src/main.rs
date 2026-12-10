@@ -187,12 +187,10 @@ fn run_recover() -> ExitCode {
 
 #[cfg(windows)]
 fn run(options: RunOptions) -> ExitCode {
+    // `run` prints the error that stops it.
     match ktwm::win32::run(options) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(message) => {
-            eprintln!("ktwm: {message}");
-            ExitCode::FAILURE
-        }
+        Err(_) => ExitCode::FAILURE,
     }
 }
 

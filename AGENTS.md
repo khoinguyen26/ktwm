@@ -37,7 +37,9 @@ adapted to Win32 and kept deliberately small.
 
 ## Architecture
 
-- One package: a library (`src/lib.rs`) and the `ktwm` binary (`src/main.rs`). Two layers:
+- One package: a library (`src/lib.rs`) and two binaries: `ktwm` (`src/main.rs`; console: the CLI
+  and foreground runs) and `ktwmw` (`src/bin/ktwmw.rs`; no console: only the window manager, for
+  starting with Windows; `docs/design/tray.md`). Two layers:
   - `src/engine/`: platform-free logic on plain data: the window model, layout
     (`n windows + area + ratio + gap -> rects`), eligibility classification from a `WindowFacts`
     struct, and the event-to-action state machine. No `windows` crate imports, no `unsafe`; fully
@@ -46,8 +48,8 @@ adapted to Win32 and kept deliberately small.
   - `src/win32/`: the only place that calls Win32. It gathers `WindowFacts`, translates WinEvents
     and hotkeys into engine events, and applies the rects that the engine decides on. Every
     `unsafe` block lives here, behind safe functions.
-- `main.rs` wires them: set DPI awareness, create the hidden top-level window, register hotkeys and
-  WinEvent hooks, run the message loop.
+- `win32::run` (called by both binaries) wires them: set DPI awareness, create the hidden top-level
+  window, register hotkeys and WinEvent hooks, add the tray icon, run the message loop.
 - The engine identifies windows by a `WindowId` newtype, not `HWND`; only `src/win32/` converts
   between them.
 
@@ -60,7 +62,9 @@ adapted to Win32 and kept deliberately small.
   `CHILDID_SELF`) and queues an engine event, then returns. Re-tiling happens after coalescing (a short
   `SetTimer` debounce), never inside the callback.
 - Never hold a `RefCell` borrow (or any lock) across a Win32 call: calls such as `SendMessage` pump
-  sent messages and can re-enter a callback.
+  sent messages and can re-enter a callback. Message boxes and the tray menu run modal loops that
+  dispatch ktwm's own messages: open them only from the window procedure, outside any borrow
+  (`src/win32/alert.rs`).
 - Never block the message loop: no `thread::sleep`, no synchronous cross-process `SendMessage` to
   other apps' windows. Move windows with `SetWindowPos(..., SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE |
   SWP_NOZORDER)` so a hung app cannot freeze ktwm.

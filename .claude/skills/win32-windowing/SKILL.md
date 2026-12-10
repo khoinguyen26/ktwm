@@ -24,6 +24,7 @@ returns): check the pinned version with `cargo doc --open` or docs.rs before wri
 | `Win32_Security` | `GetTokenInformation`, `TokenElevation`, `TOKEN_ELEVATION` |
 | `Win32_System_Console` | `SetConsoleCtrlHandler` |
 | `Win32_System_LibraryLoader` | `GetModuleHandleW` |
+| `Win32_UI_Shell` | `Shell_NotifyIconW`, `NOTIFYICONDATAW`, `NIM_*`, `NIF_*`, `NIN_SELECT` |
 
 Add a feature only when code needs it.
 
@@ -199,6 +200,28 @@ with it.
 - `MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)` decides which monitor a window belongs to.
 - Re-read monitors on `WM_DISPLAYCHANGE` and on `WM_SETTINGCHANGE` with `wParam ==
   SPI_SETWORKAREA`.
+
+## Tray icon and modal loops
+
+- `Shell_NotifyIconW(NIM_ADD)` on the hidden window with a `uID`, not a GUID (Windows ties a GUID
+  to the executable's path). Then `NIM_SETVERSION` with `NOTIFYICON_VERSION_4`: the callback
+  message carries the event in `LOWORD(lParam)` (`WM_CONTEXTMENU`, `NIN_SELECT` for a left click,
+  `NIN_KEYSELECT` = `NIN_SELECT | 1`, not in the crate) and the anchor point in `wParam`. With
+  version 4 the tooltip shows only if every call passes `NIF_SHOWTIP`.
+- Explorer broadcasts `RegisterWindowMessageW("TaskbarCreated")` when the taskbar is created:
+  after an Explorer restart, at sign-in if ktwm started first, and on taskbar scale changes (the
+  icon may still exist, so fall back to `NIM_MODIFY`). Allow it, and the callback message, with
+  `ChangeWindowMessageFilterEx` so an elevated ktwm still gets them.
+- The menu: `SetForegroundWindow(own window)` first, or it does not close on a click elsewhere;
+  `TrackPopupMenuEx(TPM_RETURNCMD | TPM_NONOTIFY)`; then post `WM_NULL` to the window.
+- `TrackPopupMenuEx` and `MessageBoxW` run modal loops that dispatch ktwm's messages (hotkeys,
+  timers, WinEvents). Open them only from the window procedure with no `RefCell` borrowed; ktwm
+  posts the menu's choice as a `WM_HOTKEY` so it takes the hotkey's path.
+- Icon size: `GetSystemMetricsForDpi(SM_CXSMICON, GetDpiForWindow(window))` (16 px at 100%, 20 at
+  125%), loaded with `LoadImageW(module, MAKEINTRESOURCE(1), IMAGE_ICON, ..)`, which picks the
+  closest image from the icon group. `DestroyIcon` it when replaced or removed.
+- A `windows_subsystem = "windows"` binary has no stdio: Rust's `eprintln!` then writes nowhere
+  without failing, so anything the user must see needs a message box.
 
 ## Debugging checklist
 

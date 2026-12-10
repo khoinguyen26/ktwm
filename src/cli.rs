@@ -1,5 +1,6 @@
 //! Flags for running the window manager
-//! (`ktwm [--dry-run] [--exit-after SECS] [--config PATH]`).
+//! (`ktwm [--dry-run] [--exit-after SECS] [--config PATH]`), and for `ktwmw.exe`, which runs it
+//! without a console (`ktwmw [--exit-after SECS] [--config PATH]`).
 
 use std::path::PathBuf;
 
@@ -12,6 +13,8 @@ pub struct RunOptions {
     pub exit_after: Option<u32>,
     /// `--config PATH`: read this config file instead of `%APPDATA%\ktwm\config.toml`.
     pub config: Option<PathBuf>,
+    /// Run by `ktwmw.exe`, without a console: errors the user must act on go to a message box.
+    pub windowless: bool,
 }
 
 /// The value of `--config`: `arg`, the argument after it.
@@ -42,6 +45,32 @@ impl RunOptions {
         }
         Ok(options)
     }
+
+    /// The arguments of `ktwmw.exe`. It only runs the window manager: whatever prints (the CLI
+    /// commands, `--dry-run`, `--help`) would print to no console, so it is refused with a pointer
+    /// to `ktwm.exe`.
+    pub fn parse_windowless(args: &[&str]) -> Result<Self, String> {
+        let console_only = |what: &str| {
+            format!(
+                "ktwmw.exe runs ktwm without a console, so it cannot show {what}. \
+                 Run it with ktwm.exe instead."
+            )
+        };
+        match args.first().copied() {
+            Some(command @ ("list" | "config" | "recover")) => {
+                return Err(console_only(&format!("the output of `{command}`")));
+            }
+            Some("-h" | "--help" | "-V" | "--version") => return Err(console_only("help")),
+            _ => {}
+        }
+        if args.contains(&"--dry-run") {
+            return Err(console_only("a dry run"));
+        }
+        Self::parse(args).map(|options| Self {
+            windowless: true,
+            ..options
+        })
+    }
 }
 
 #[cfg(test)]
@@ -63,6 +92,7 @@ mod tests {
                 dry_run: true,
                 exit_after: Some(20),
                 config: None,
+                windowless: false,
             })
         );
     }
@@ -87,5 +117,42 @@ mod tests {
     #[test]
     fn unknown_flags_are_refused() {
         assert!(RunOptions::parse(&["--apply"]).is_err());
+    }
+
+    #[test]
+    fn windowless_runs_take_the_run_flags() {
+        assert_eq!(
+            RunOptions::parse_windowless(&["--exit-after", "20", "--config", "C:\\r.toml"]),
+            Ok(RunOptions {
+                dry_run: false,
+                exit_after: Some(20),
+                config: Some(PathBuf::from("C:\\r.toml")),
+                windowless: true,
+            })
+        );
+        assert_eq!(
+            RunOptions::parse_windowless(&[]).map(|o| o.windowless),
+            Ok(true)
+        );
+    }
+
+    #[test]
+    fn windowless_runs_refuse_what_prints() {
+        for args in [
+            &["--dry-run"][..],
+            &["--exit-after", "5", "--dry-run"],
+            &["list"],
+            &["config", "check"],
+            &["recover"],
+            &["--help"],
+            &["--version"],
+        ] {
+            let refused = RunOptions::parse_windowless(args);
+            assert!(
+                refused.as_ref().is_err_and(|e| e.contains("ktwm.exe")),
+                "{args:?}: {refused:?}"
+            );
+        }
+        assert!(RunOptions::parse_windowless(&["--apply"]).is_err());
     }
 }

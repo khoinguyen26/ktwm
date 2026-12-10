@@ -38,6 +38,15 @@ pub fn unregister(window: HWND) {
     }
 }
 
+/// The `WM_HOTKEY` id of `command` (the tray menu posts it to run a command as its hotkey does).
+#[must_use]
+pub fn id_of(command: Command) -> Option<usize> {
+    BINDINGS
+        .iter()
+        .position(|binding| binding.command == command)
+        .map(|i| i + 1)
+}
+
 /// The command for a `WM_HOTKEY` id.
 #[must_use]
 pub fn command(id: usize) -> Option<Command> {

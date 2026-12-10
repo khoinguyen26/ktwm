@@ -734,6 +734,11 @@ impl Runtime {
             .map_or(0, |i| i + 1)
     }
 
+    /// Whether ktwm is paused (`Alt+Shift+P`): windows restored, nothing tiled.
+    pub const fn is_paused(&self) -> bool {
+        self.paused
+    }
+
     fn toggle_pause(&mut self) {
         if self.paused {
             self.paused = false;

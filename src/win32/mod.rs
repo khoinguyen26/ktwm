@@ -2,6 +2,7 @@
 //! wrapped in a safe function here; the rest of ktwm sees only engine types (`WindowId`,
 //! `MonitorId`, `Rect`, `WindowFacts`). See the `win32-windowing` skill for the API notes.
 
+mod alert;
 mod app;
 mod bar;
 mod hooks;
@@ -10,6 +11,7 @@ mod monitors;
 mod place;
 mod recovery;
 mod runtime;
+mod tray;
 mod window;
 
 pub use app::run;
@@ -50,6 +52,13 @@ mod timer {
     /// settle, apps rescale); its windows do not change monitor until this has passed.
     pub const RETURN: usize = 6;
     pub const RETURN_MS: u32 = 5_000;
+}
+
+/// Shows an error in a message box: for `ktwmw.exe`, which has no console, when it stops before
+/// running (bad arguments).
+pub fn show_error(message: &str) {
+    alert::set_windowless(true);
+    alert::fatal(message);
 }
 
 /// Makes every coordinate ktwm reads or writes physical pixels. Call first, before any window

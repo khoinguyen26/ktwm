@@ -15,10 +15,11 @@ Requires Rust (rustup) with the MSVC toolchain and Visual Studio Build Tools (C+
 
 ```powershell
 cargo build --release
-# binary: target\release\ktwm.exe
+# binaries: target\release\ktwm.exe   (console: CLI, and tiling that prints what it does)
+#           target\release\ktwmw.exe  (no console: tiling with a tray icon, for daily use)
 ```
 
-Optionally copy it somewhere stable, such as `$env:LOCALAPPDATA\Programs\ktwm\ktwm.exe`.
+Optionally copy both somewhere stable, such as `$env:LOCALAPPDATA\Programs\ktwm\`.
 
 ## First run
 
@@ -28,8 +29,11 @@ Optionally copy it somewhere stable, such as `$env:LOCALAPPDATA\Programs\ktwm\kt
    - PowerToys FancyZones: turn it off in PowerToys settings
 2. Save unsaved work (ktwm moves every open app window, and un-maximizes maximized ones to tile
    them; quitting maximizes them again). `ktwm list` shows beforehand what it will tile.
-3. Run `ktwm.exe`. If a hotkey is already taken by another app, ktwm says which one. If the quit
-   hotkey is taken, it exits without moving anything.
+3. Run `ktwm.exe` in a terminal the first time, to see what it does; for daily use run
+   `ktwmw.exe`, which has no console window and puts an icon in the notification area (click it
+   for Pause/Resume and Quit). If a hotkey is already taken by another app, ktwm says which one
+   (`ktwmw.exe` in a message box). If the quit hotkey is taken, or ktwm is already running, it
+   exits without moving anything.
 
 ## Controls
 
@@ -52,7 +56,10 @@ workspace.
 A bar across the top of each monitor lists the workspace it shows (highlighted) and the other
 workspaces that hold windows; tiles start below it. It is display only.
 
-CLI: `ktwm list` (how each window is classified, read-only; `off` = on no monitor), `ktwm --dry-run`
+The tray icon's menu (both programs) has Pause/Resume and Quit, the same as `Alt+Shift+P` and
+`Alt+Shift+Q`.
+
+CLI (`ktwm.exe` only): `ktwm list` (how each window is classified, read-only; `off` = on no monitor), `ktwm --dry-run`
 (print rects instead of moving), `ktwm --exit-after <secs>`, `ktwm recover` (after a crash),
 `ktwm config check` and `ktwm config path` (the config file).
 
@@ -79,17 +86,19 @@ Rules match by executable and optional `class`, never by window title. Full refe
 
 ## Start with Windows
 
-Simplest: a shortcut in the Startup folder.
+A shortcut to `ktwmw.exe` (no console window) in the Startup folder (`shell:startup`):
 
 ```powershell
-$exe = "$env:LOCALAPPDATA\Programs\ktwm\ktwm.exe"
-$lnk = "$([Environment]::GetFolderPath('Startup'))\ktwm.lnk"
+$exe = "$env:LOCALAPPDATA\Programs\ktwm\ktwmw.exe"
+$lnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'ktwm.lnk'
 $s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
-$s.TargetPath = $exe; $s.WindowStyle = 7   # minimized console
+$s.TargetPath = $exe
 $s.Save()
 ```
 
-Remove `ktwm.lnk` from that folder to stop it starting.
+Remove `ktwm.lnk` from that folder to stop it starting. ktwm never creates the shortcut itself.
+Errors that need action (a hotkey taken, a config error) appear in a message box; nothing else is
+logged. To see ktwm's full output, choose Quit in its tray menu and run `ktwm.exe` in a terminal.
 
 ## Troubleshoot
 
@@ -103,7 +112,10 @@ Remove `ktwm.lnk` from that folder to stop it starting.
   Rules never apply to dialogs or ignored windows, and a `workspace` rule moves only an app's
   first window (`windows = "all"` for every one), only when ktwm first sees it.
 - **Hotkeys do nothing**: another app registered the same `Alt+Shift+<key>` (ktwm printed it at
-  startup), or ktwm is paused (`Alt+Shift+P`).
+  startup, or `ktwmw.exe` showed a message box), or ktwm is paused (`Alt+Shift+P`; the tray
+  icon's tooltip says `ktwm (paused)`).
+- **Is ktwm running?** Look for its icon in the notification area (maybe behind `^`). Starting it
+  again says so if it is.
 - **Windows keep jumping around**: another window manager is running; quit it.
 - **A window vanished**: it is probably on another workspace (the bar lists the ones that hold
   windows). Click its taskbar button or `Alt+Tab` to it, and ktwm shows its workspace.

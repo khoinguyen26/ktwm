@@ -1,5 +1,6 @@
 //! Startup, the hidden window and its message loop, and every way out (each restores windows):
-//! the quit hotkey, Ctrl+C or console close, sign-out or shutdown, `--exit-after`, and panics.
+//! the quit hotkey or the tray menu's Quit, Ctrl+C or console close, sign-out or shutdown,
+//! `--exit-after`, and panics.
 
 use std::cell::RefCell;
 use std::path::Path;
@@ -12,19 +13,23 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, KillTimer, MSG,
     PBT_APMRESUMEAUTOMATIC, PostMessageW, PostQuitMessage, RegisterClassExW, SPI_SETWORKAREA,
-    TranslateMessage, WM_APP, WM_DISPLAYCHANGE, WM_ENDSESSION, WM_HOTKEY, WM_POWERBROADCAST,
-    WM_QUERYENDSESSION, WM_SETTINGCHANGE, WM_TIMER, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_POPUP,
+    TranslateMessage, WM_APP, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENDSESSION, WM_HOTKEY,
+    WM_POWERBROADCAST, WM_QUERYENDSESSION, WM_SETTINGCHANGE, WM_TIMER, WNDCLASSEXW,
+    WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::{BOOL, w};
 
+use super::alert::{self, WM_APP_ALERT, alert};
 use super::hooks;
 use super::runtime::{Flow, Runtime};
+use super::tray::{self, WM_APP_TRAY};
 use super::{hotkeys, place, recovery, set_dpi_awareness, set_timer, timer};
 use crate::cli::RunOptions;
 use crate::config;
 use crate::engine::{Command, Rules};
 
-/// Posted by the console handler (another thread): restore and quit.
+/// Posted by the console handler (another thread): restore and quit. `WM_APP + 2` and `+ 3` are
+/// [`WM_APP_ALERT`] and [`WM_APP_TRAY`].
 const WM_APP_QUIT: u32 = WM_APP + 1;
 
 thread_local! {
@@ -55,14 +60,26 @@ fn startup_rules(path: Option<&Path>, explicit: bool) -> Result<Rules, String> {
             Ok(Rules::NONE)
         }
         Err(e) => {
-            eprintln!("ktwm: {e}; running without app rules");
+            alert(&format!("{e}; running without app rules"));
             Ok(Rules::NONE)
         }
     }
 }
 
-/// Runs the window manager until it quits. Windows are restored on every exit path.
+/// Runs the window manager until it quits. Windows are restored on every exit path. The error
+/// that stops it is printed, and in a windowless run also shown in a message box.
 pub fn run(options: RunOptions) -> Result<(), String> {
+    alert::set_windowless(options.windowless);
+    run_until_quit(options).inspect_err(|message| alert::fatal(message))
+}
+
+fn run_until_quit(options: RunOptions) -> Result<(), String> {
+    if recovery::is_running() {
+        return Err(
+            "ktwm is already running: Alt+Shift+Q quits it, as does Quit in its tray icon's menu"
+                .into(),
+        );
+    }
     let config = options.config.clone().or_else(config::default_path);
     let rules = startup_rules(config.as_deref(), options.config.is_some())?;
     set_dpi_awareness();
@@ -70,7 +87,7 @@ pub fn run(options: RunOptions) -> Result<(), String> {
 
     let failed = hotkeys::register(window);
     for (binding, reason) in &failed {
-        eprintln!("ktwm: could not register {binding}: {reason}");
+        alert(&format!("could not register {binding}: {reason}"));
     }
     if failed
         .iter()
@@ -84,6 +101,7 @@ pub fn run(options: RunOptions) -> Result<(), String> {
     recover_previous_run(options.dry_run);
     let hooks = hooks::install(window)?;
     install_exit_handlers();
+    tray::add(window, false);
     let runtime = Runtime::new(window, options.dry_run, rules, config);
     RUNTIME.with(|r| *r.borrow_mut() = Some(runtime));
     with_runtime(Runtime::rescan);
@@ -107,6 +125,7 @@ pub fn run(options: RunOptions) -> Result<(), String> {
     if late > 0 {
         eprintln!("ktwm: restored {late} windows");
     }
+    tray::remove(window);
     drop(hooks);
     hotkeys::unregister(window);
     // Dropped outside the borrow: dropping destroys the bars, a Win32 call.
@@ -170,10 +189,13 @@ fn create_window() -> Result<HWND, String> {
     }
     .map_err(|e| format!("CreateWindowExW failed: {}", e.message()))?;
     WINDOW.store(window.0, Ordering::SeqCst);
+    alert::attach(window);
+    tray::init(window);
     Ok(window)
 }
 
 fn destroy(window: HWND) {
+    alert::detach();
     WINDOW.store(std::ptr::null_mut(), Ordering::SeqCst);
     // SAFETY: ktwm's own window, destroyed once on this thread.
     if let Err(err) = unsafe { DestroyWindow(window) } {
@@ -215,13 +237,29 @@ unsafe extern "system" fn window_proc(
     match msg {
         WM_HOTKEY => {
             if let Some(command) = hotkeys::command(wparam.0) {
-                match with_runtime(|rt| rt.command(command)) {
-                    Some(Flow::Quit) => quit(),
-                    Some(Flow::Continue) => {}
+                match with_runtime(|rt| (rt.command(command), rt.is_paused())) {
+                    Some((Flow::Quit, _)) => quit(),
+                    Some((Flow::Continue, paused)) => {
+                        if command == Command::Pause {
+                            tray::set_paused(window, paused);
+                        }
+                    }
                     None => repost(window, msg, wparam, lparam),
                 }
             }
         }
+        WM_APP_TRAY => {
+            if let Some((x, y)) = tray::menu_requested(wparam, lparam) {
+                // The menu runs a modal loop, so the chosen command runs afterwards, posted
+                // as its hotkey: the same path, retried if the runtime is busy.
+                if let Some(id) = tray::show_menu(window, x, y, paused()).and_then(hotkeys::id_of) {
+                    repost(window, WM_HOTKEY, WPARAM(id), LPARAM(0));
+                }
+            }
+        }
+        WM_APP_ALERT => alert::show_pending(),
+        // Explorer (re)started, or the scale changed, which sets the tray icon's size.
+        _ if msg == WM_DPICHANGED || tray::is_taskbar_created(msg) => tray::add(window, paused()),
         WM_TIMER => on_timer(window, wparam.0),
         WM_DISPLAYCHANGE => set_timer(window, timer::DISPLAY, timer::DISPLAY_MS),
         WM_POWERBROADCAST if wparam.0 == PBT_APMRESUMEAUTOMATIC as usize => {
@@ -249,6 +287,11 @@ unsafe extern "system" fn window_proc(
         }
     }
     LRESULT(0)
+}
+
+/// Whether ktwm is paused, for the tray icon.
+fn paused() -> bool {
+    with_runtime(|rt| rt.is_paused()).unwrap_or(false)
 }
 
 fn on_timer(window: HWND, id: usize) {
@@ -297,6 +340,10 @@ fn install_exit_handlers() {
     std::panic::set_hook(Box::new(move |info| {
         let restored = place::restore_after_panic();
         eprintln!("ktwm: panicked; restored {restored} windows");
+        let window = WINDOW.load(Ordering::SeqCst);
+        if !window.is_null() {
+            tray::remove(HWND(window));
+        }
         default_hook(info);
     }));
 }

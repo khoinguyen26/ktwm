@@ -11,8 +11,9 @@ was maximized) in memory, before un-maximizing, tiling, or parking it. These all
 managed window to that placement, parked windows included, maximizing again the windows that were
 maximized:
 
-- `Alt+Shift+P` (pause), and `Alt+Shift+Q` (quit)
-- `Ctrl+C` or closing the console window ktwm runs in
+- `Alt+Shift+P` (pause), and `Alt+Shift+Q` (quit), or **Pause** and **Quit** in the tray icon's
+  menu
+- `Ctrl+C` or closing the console window `ktwm.exe` runs in
 - signing out, restarting, or shutting down Windows
 - `--exit-after` expiring
 - a panic inside ktwm (it restores, then exits)
@@ -59,6 +60,6 @@ Without ktwm at hand:
 ## Uninstall
 
 1. Press `Alt+Shift+Q` and check that the windows are back.
-2. Remove any startup shortcut you created for ktwm.
-3. Delete `ktwm.exe`, and the `%LOCALAPPDATA%\ktwm` folder if it exists. ktwm installs no service,
+2. Remove any startup shortcut you created for ktwm (`Win+R`, `shell:startup`, `ktwm.lnk`).
+3. Delete `ktwm.exe` and `ktwmw.exe`, and the `%LOCALAPPDATA%\ktwm` folder if it exists. ktwm installs no service,
    driver, or registry key.

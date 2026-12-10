@@ -1,9 +1,10 @@
 # Controls
 
 All hotkeys use `Alt+Shift` (moving a window to a workspace adds `Ctrl`) and are registered with
-`RegisterHotKey` (with `MOD_NOREPEAT`). If another app already owns one, ktwm prints which one
-failed at startup and that key does nothing; the others work. If `Alt+Shift+Q` (quit) cannot be
-registered, ktwm exits without moving any window.
+`RegisterHotKey` (with `MOD_NOREPEAT`). If another app already owns one, ktwm reports which one
+failed at startup (in a message box when it runs [without a console](#running-without-a-console))
+and that key does nothing; the others work. If `Alt+Shift+Q` (quit) cannot be registered, ktwm
+exits without moving any window.
 
 ## Hotkeys
 
@@ -167,6 +168,43 @@ Tiled windows start one gap (8 px) below it, and its numbers sit in the middle.
 - Pause hides it, resume shows it again, and quit removes it. It shows numbers only, never window
   titles.
 
+## Running without a console
+
+`ktwmw.exe`, built next to `ktwm.exe`, runs ktwm without a console window: use it to start ktwm
+with Windows. It tiles exactly as `ktwm.exe` does and takes the same `--config <path>` and
+`--exit-after <secs>` flags. Everything that prints (the commands below, `--dry-run`, `--help`)
+stays in `ktwm.exe`; `ktwmw.exe` refuses them with a message box.
+
+- **Tray icon**: both `ktwm.exe` and `ktwmw.exe` show an icon in the notification area (it may
+  sit in the overflow behind `^`). Its tooltip reads `ktwm`, or `ktwm (paused)`. Clicking it (left
+  or right) opens a menu with **Pause** (**Resume** while paused) and **Quit**, which do what
+  `Alt+Shift+P` and `Alt+Shift+Q` do: both restore every window. The icon comes back by itself
+  after Explorer restarts. If ktwm is killed, Windows leaves its icon behind until the pointer
+  passes over it.
+- **Errors**: `ktwmw.exe` writes no log. Errors you must act on appear in a message box: ktwm is
+  already running, a hotkey is taken by another app, the config file has an error (at startup or
+  on `Alt+Shift+R`), or ktwm could not start. Everything else ktwm reports only in a console: to
+  see it, quit `ktwmw.exe` and run `ktwm.exe` in a terminal.
+- **Running twice**: a second copy of either program says ktwm is already running and exits
+  without moving any window.
+
+### Start with Windows
+
+Put a shortcut to `ktwmw.exe` in your Startup folder (`Win+R`, `shell:startup`). In PowerShell,
+with `ktwmw.exe` copied to a folder of its own:
+
+```powershell
+$exe = "$env:LOCALAPPDATA\Programs\ktwm\ktwmw.exe"
+$lnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'ktwm.lnk'
+$shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+$shortcut.TargetPath = $exe
+$shortcut.Save()
+```
+
+Delete `ktwm.lnk` from that folder to stop. ktwm never creates or changes the shortcut itself.
+The shortcut runs ktwm unelevated; running it as administrator is a separate choice
+([Security and privacy](security-and-privacy.md#running-as-administrator)).
+
 ## CLI
 
 | Command | What it does |
@@ -183,6 +221,7 @@ Tiled windows start one gap (8 px) below it, and its numbers sit in the middle.
 | `ktwm config path` | Print where ktwm looks for the config file |
 | `ktwm recover` | After a crash: restore the windows listed in the recovery file, then move any other app window that is entirely off-screen onto the primary monitor. Refuses to run while ktwm is running ([Recovery](recovery.md)) |
 | `ktwm --help`, `ktwm --version` | Usage and version |
+| `ktwmw [--config <path>] [--exit-after <secs>]` | Start tiling without a console ([above](#running-without-a-console)) |
 
 `ktwm list` identifies windows by HWND, executable, and class name, never by title
 ([Security and privacy](security-and-privacy.md)). Monitors are numbered primary first, then

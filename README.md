@@ -36,10 +36,13 @@ rule to `%APPDATA%\ktwm\config.toml`; see [docs/configuration.md](docs/configura
 
 ```powershell
 cargo build --release
-.\target\release\ktwm.exe
+.\target\release\ktwm.exe     # in a console, printing what it does
+.\target\release\ktwmw.exe    # without a console: a tray icon pauses or quits it
 ```
 
-Before running it, quit any other window manager (komorebi, GlazeWM, PowerToys FancyZones).
+Before running it, quit any other window manager (komorebi, GlazeWM, PowerToys FancyZones). To
+start ktwm with Windows, put a shortcut to `ktwmw.exe` in your Startup folder; see
+[Running without a console](docs/controls.md#running-without-a-console).
 
 ## Docs
 

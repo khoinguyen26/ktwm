@@ -16,7 +16,10 @@ ktwm uses ordinary, documented Win32 APIs:
 - **Writes**: window position and size (`SetWindowPos`, `SetWindowPlacement`; windows on hidden
   workspaces are moved off-screen), the foreground window (`SetForegroundWindow`), and the recovery
   file below. It sends no input or messages to other apps.
-- **Shows**: one bar per monitor with workspace numbers only (no titles, icons, or app names).
+- **Shows**: one bar per monitor with workspace numbers only (no titles, icons, or app names), a
+  tray icon whose tooltip and menu say only `ktwm`, pause or resume, and quit, and (without a
+  console) message boxes for errors you must act on, which name hotkeys and config-file lines,
+  never windows.
 
 ktwm does not inject code into other processes, use undocumented APIs, or need administrator
 rights.
@@ -29,7 +32,8 @@ rights.
   process ID, executable name, class name, and original placement, never its title, and is deleted
   as soon as nothing is parked. Everything else, including workspace membership, is kept in memory
   only.
-- Logs go to the console (stderr). They and the output of `ktwm list` and `--dry-run` identify
+- Logs go to the console (stderr) of `ktwm.exe`; `ktwmw.exe`, which has no console, writes no
+  log at all. Logs and the output of `ktwm list` and `--dry-run` identify
   windows by HWND, executable name, and class name, **never by title**: titles often contain
   document names, e-mail subjects, or URLs.
 
