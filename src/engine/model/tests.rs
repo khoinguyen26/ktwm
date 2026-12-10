@@ -295,10 +295,10 @@ fn swap_needs_two_tiled_windows() {
 fn master_ratio_grows_and_shrinks_within_bounds() {
     let mut model = model();
     assert!(model.grow_master());
-    assert_eq!(model.params().ratio.percent(), 60);
+    assert_eq!(model.params().ratio.percent(), 55);
     assert!(model.shrink_master());
     assert!(model.shrink_master());
-    assert_eq!(model.params().ratio.percent(), 50);
+    assert_eq!(model.params().ratio.percent(), 45);
 
     let mut model = Model::new(LayoutParams {
         ratio: MasterRatio::new(MasterRatio::MAX),

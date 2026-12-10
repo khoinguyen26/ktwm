@@ -13,7 +13,7 @@ ktwm is a minimal, pre-MVP tiling window manager:
 - **A minimal bar**: the workspace bar shows numbers only. It cannot be clicked, hidden, moved,
   or restyled, and windows you maximize cover it.
 - **Only app rules are configurable**: the [config file](configuration.md) holds app rules
-  (open an app on a workspace, or float it). Hotkeys, the gap (8 px), the master ratio (55%), and
+  (open an app on a workspace, or float it). Hotkeys, the gap (8 px), the master ratio (50%), and
   the bar's size and colours are fixed at build time.
 - **App rules are simple**: they match an app by executable and window class, never by title, so
   Store apps (all `ApplicationFrameHost.exe`) cannot be told apart. A rule cannot pick a monitor:

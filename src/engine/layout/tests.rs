@@ -34,10 +34,10 @@ fn one_window_fills_the_area_inside_the_gap() {
 
 #[test]
 fn two_windows_split_master_and_stack() {
-    // Usable width 1920 - 3 gaps = 1896; 55% of it is 1042.8, rounded down.
+    // Usable width 1920 - 3 gaps = 1896; 50% of it is 948 each.
     assert_eq!(
         tiled(2),
-        [Rect::new(8, 8, 1042, 1064), Rect::new(1058, 8, 854, 1064)]
+        [Rect::new(8, 8, 948, 1064), Rect::new(964, 8, 948, 1064)]
     );
 }
 
@@ -46,9 +46,9 @@ fn three_windows_stack_two_on_the_right() {
     assert_eq!(
         tiled(3),
         [
-            Rect::new(8, 8, 1042, 1064),
-            Rect::new(1058, 8, 854, 528),
-            Rect::new(1058, 544, 854, 528),
+            Rect::new(8, 8, 948, 1064),
+            Rect::new(964, 8, 948, 528),
+            Rect::new(964, 544, 948, 528),
         ]
     );
 }
@@ -153,8 +153,8 @@ fn stack_window_gets_its_minimum_height() {
     minimums[1].h = 700;
     let rects = tile(FHD, LayoutParams::default(), &minimums);
     // 1064 - 1 gap = 1056 = 700 + 356.
-    assert_eq!(rects[1], Rect::new(1058, 8, 854, 700));
-    assert_eq!(rects[2], Rect::new(1058, 716, 854, 356));
+    assert_eq!(rects[1], Rect::new(964, 8, 948, 700));
+    assert_eq!(rects[2], Rect::new(964, 716, 948, 356));
 }
 
 #[test]
@@ -341,9 +341,9 @@ fn check_column(column: &[Rect], inner: Rect, gap: i32, case: &str) {
 fn ratio_is_clamped_and_steps_by_five() {
     assert_eq!(MasterRatio::new(5).percent(), 20);
     assert_eq!(MasterRatio::new(95).percent(), 80);
-    assert_eq!(MasterRatio::default().percent(), 55);
-    assert_eq!(MasterRatio::default().grow().percent(), 60);
-    assert_eq!(MasterRatio::default().shrink().percent(), 50);
+    assert_eq!(MasterRatio::default().percent(), 50);
+    assert_eq!(MasterRatio::default().grow().percent(), 55);
+    assert_eq!(MasterRatio::default().shrink().percent(), 45);
     assert_eq!(MasterRatio::new(80).grow().percent(), 80);
     assert_eq!(MasterRatio::new(20).shrink().percent(), 20);
     assert_eq!(MasterRatio::new(78).grow().percent(), 80);

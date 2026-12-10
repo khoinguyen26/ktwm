@@ -32,7 +32,7 @@ Each monitor's work area (the screen minus the taskbar) is tiled on its own, bel
 [workspace bar](#workspace-bar) at its top:
 
 - 1 window: fills the work area.
-- 2–3 windows: **master/stack**. The master takes the left `ratio` of the width (default 55%); the
+- 2–3 windows: **master/stack**. The master takes the left `ratio` of the width (default 50%, an even split); the
   rest share the right column equally, top to bottom.
 - 4 or more: **two rows** of equal height. The top row holds half the windows (rounded down), the
   bottom row the rest: 4 → 2+2, 5 → 2+3, 6 → 3+3, 7 → 3+4. Windows share their row's width equally.

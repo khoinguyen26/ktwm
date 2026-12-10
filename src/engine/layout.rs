@@ -29,7 +29,7 @@ impl MasterRatio {
     pub const MAX: u8 = 80;
     /// How much `Alt+Shift+H` / `Alt+Shift+L` change the ratio.
     pub const STEP: u8 = 5;
-    pub const DEFAULT: Self = Self(55);
+    pub const DEFAULT: Self = Self(50);
 
     /// A ratio of `percent`, clamped into `MIN..=MAX`.
     #[must_use]
