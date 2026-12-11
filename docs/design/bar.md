@@ -126,8 +126,8 @@ intent wins, and the bar is only a display.
 - The window-safety rule "never hide a window" is about other apps' windows; hiding ktwm's own bar
   on pause is fine. `AGENTS.md` will say so.
 - `--dry-run` shows the bar too, so the rects it prints are the ones a real run would apply.
-- `ktwm list` run beside a running ktwm lists each bar as `ignore (tool-window)`, executable
-  `ktwm.exe`, class `ktwm-bar`.
+- `ktwm-cli list` run beside a running ktwm lists each bar as `ignore (tool-window)`, executable
+  `ktwm-cli.exe`, class `ktwm-bar`.
 - No new dependencies and no new `windows` features: `Win32_Graphics_Gdi`,
   `Win32_Graphics_Dwm`, `Win32_UI_HiDpi` and `Win32_UI_WindowsAndMessaging` were already
   enabled.
@@ -176,7 +176,7 @@ marked accepted.
   unplugging.
 - Live, following the `live-window-test` skill with `--exit-after`: a bar on each monitor; labels
   update on `Alt+Shift+N` and `Ctrl+Alt+Shift+N` and when a window closes; tiles start below the
-  bar; pause hides it; quit removes it; `ktwm list --rects` before and after shows every window
+  bar; pause hides it; quit removes it; `ktwm-cli list --rects` before and after shows every window
   restored.
 
 ## Decisions

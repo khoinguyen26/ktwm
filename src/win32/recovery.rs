@@ -1,8 +1,8 @@
-//! The recovery file, `%LOCALAPPDATA%\ktwm\parked.tsv`, and `ktwm recover` (`docs/recovery.md`).
+//! The recovery file, `%LOCALAPPDATA%\ktwm\parked.tsv`, and `ktwm-cli recover` (`docs/recovery.md`).
 //!
 //! While windows are parked off-screen, the file lists each one with the placement it had before
 //! ktwm first moved it. A clean exit restores them and deletes the file; after a crash,
-//! `ktwm recover` (or the next `ktwm` start) puts them back.
+//! `ktwm-cli recover` (or the next `ktwm` start) puts them back.
 
 use std::fs;
 use std::io::ErrorKind;

@@ -1,6 +1,6 @@
 ---
 name: live-window-test
-description: Safe procedure for running ktwm against the real Windows desktop - preflight checks for other window managers and unsaved work, read-only probes first, disposable test windows, a bounded run with --exit-after, and before/after verification that every window was restored. Use before any command that applies window positions (cargo run without list/--dry-run, the built ktwm.exe), when asked to "try it", "run it live", "test on my desktop", or to reproduce a tiling, focus, or restore bug.
+description: Safe procedure for running ktwm against the real Windows desktop - preflight checks for other window managers and unsaved work, read-only probes first, disposable test windows, a bounded run with --exit-after, and before/after verification that every window was restored. Use before any command that applies window positions (cargo run without list/--dry-run, the built ktwm-cli.exe), when asked to "try it", "run it live", "test on my desktop", or to reproduce a tiling, focus, or restore bug.
 ---
 
 # Live window test
@@ -49,9 +49,9 @@ tabs between sessions, which is also fine:
 
 ```powershell
 cargo build
-.\target\debug\ktwm.exe list --rects > $env:TEMP\ktwm-before.txt
-.\target\debug\ktwm.exe --exit-after 20     # restores and exits on its own
-.\target\debug\ktwm.exe list --rects > $env:TEMP\ktwm-after.txt
+.\target\debug\ktwm-cli.exe list --rects > $env:TEMP\ktwm-before.txt
+.\target\debug\ktwm-cli.exe --exit-after 20     # restores and exits on its own
+.\target\debug\ktwm-cli.exe list --rects > $env:TEMP\ktwm-after.txt
 Compare-Object (Get-Content $env:TEMP\ktwm-before.txt) (Get-Content $env:TEMP\ktwm-after.txt)
 ```
 
@@ -65,8 +65,8 @@ Compare-Object (Get-Content $env:TEMP\ktwm-before.txt) (Get-Content $env:TEMP\kt
 
 - `Alt+Shift+Q` quits and restores.
 - Last resort: `Stop-Process -Name ktwm`. This skips restore: tiled windows stay visible where they
-  were, and windows parked on hidden workspaces stay off-screen until `ktwm recover` runs. Run it,
-  then compare with `ktwm-before.txt` (`ktwm list` shows `off` as the monitor of anything still
+  were, and windows parked on hidden workspaces stay off-screen until `ktwm-cli recover` runs. Run it,
+  then compare with `ktwm-before.txt` (`ktwm-cli list` shows `off` as the monitor of anything still
   off-screen).
 - When testing workspaces, check after the run that `%LOCALAPPDATA%\ktwm\parked.tsv` is gone; a
   leftover file means a parked window was not restored.

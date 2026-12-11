@@ -62,7 +62,7 @@ A window is a **remote window** when its executable and class are on a built-in 
 - `vmconnect` is a Windows Forms app. Windows Forms generates the end of its class names when the
   app runs (`WindowsForms10.Window.8.app.0.aa0c13_r9_ad1` was seen), so only the prefix is
   stable.
-- Measured with `ktwm list --rects --all` (Windows 11, one RDP session and one VM, both in full
+- Measured with `ktwm-cli list --rects --all` (Windows 11, one RDP session and one VM, both in full
   screen):
   - `mstsc`'s connect dialog is a `#32770` window, kept hidden while the session runs.
   - Both apps' connection bars are separate top-level `BBarWindowClass` windows. `mstsc`'s is
@@ -72,11 +72,11 @@ A window is a **remote window** when its executable and class are on a built-in 
 - The rule comes after the ignore rules and the `owned` rule, so remote apps' owned dialogs float as
   they do today.
 - `WindowFacts` gains the executable name. The Win32 layer already reads it (`exe_name` in
-  `src/win32/window.rs`); it is not a title, so the privacy rules allow it in `ktwm list`.
+  `src/win32/window.rs`); it is not a title, so the privacy rules allow it in `ktwm-cli list`.
 - RemoteApp windows (single remote apps shown as local windows) are not on the list: they are
   ordinary app windows and keep tiling.
 
-`ktwm list` shows a remote window as `float (remote)`.
+`ktwm-cli list` shows a remote window as `float (remote)`.
 
 ### The remote workspace
 
@@ -133,7 +133,7 @@ one back **where it last was on screen**:
   recording only once, when first managed.
 - Pause and quit bring parked remote windows back to that placement. Remote windows already on
   screen are not touched, because ktwm never moved them.
-- After a crash, `ktwm recover` and the next startup restore them from the file as today. The file
+- After a crash, `ktwm-cli recover` and the next startup restore them from the file as today. The file
   format does not change.
 - Resume puts each remote window back on the remote workspace.
 
@@ -141,7 +141,7 @@ one back **where it last was on screen**:
 
 - ktwm only moves remote windows to park and unpark them, both with the same asynchronous
   `SetWindowPos` as today. It never resizes, minimizes, hides or cloaks them.
-- Matching uses the executable and class only; no titles. `ktwm list` and `--dry-run` show
+- Matching uses the executable and class only; no titles. `ktwm-cli list` and `--dry-run` show
   `float (remote)` and the executable, as for any window.
 - No new dependencies and no new `windows` features.
 
@@ -231,7 +231,7 @@ windows were sampled every second with a per-monitor-aware process:
   (`VMConnectKeyboardOption` = `Remote` in Hyper-V's `clientsettings.config`), so it captured the
   keyboard while windowed: none of the following hotkeys reached ktwm, and they went to the VM
   instead. Remote Desktop was at the default, `keyboardhook:i:2` (full screen only).
-- The timer quit restored all six managed windows; `ktwm list --rects` before and after matched,
+- The timer quit restored all six managed windows; `ktwm-cli list --rects` before and after matched,
   and no recovery file was left.
 
 Decided after the test: showing the remote workspace keeps focusing a session, like any
@@ -275,12 +275,12 @@ or another window to get ktwm's hotkeys back; ktwm adds no workaround
   - the bar label and its cell width;
   - the two new bindings.
 - Live, following the `live-window-test` skill:
-  - first, read-only: `ktwm list --rects` with an RDP session and a VM window open, to confirm
+  - first, read-only: `ktwm-cli list --rects` with an RDP session and a VM window open, to confirm
     the classes;
   - then a bounded run (`--exit-after`): open an RDP window and check that its monitor switches to
     the remote workspace; switch away and back and check the window returns to the same spot at
     the same size, with no resolution change; close and open a Notepad on workspace 1 and check
-    the RDP window is not touched; quit and compare `ktwm list --rects` before and after.
+    the RDP window is not touched; quit and compare `ktwm-cli list --rects` before and after.
 
 ## Decisions
 

@@ -19,7 +19,7 @@ workspaces across restarts, Windows virtual-desktop integration.
 | | Spaceman (macOS) | komorebi | GlazeWM | Proposed for ktwm |
 |---|---|---|---|---|
 | Hides windows by | moving them off-screen ("parking") | undocumented `SetCloak` (default); `SW_HIDE` (end of life: "issues with Electron apps"); `SW_MINIMIZE` ("issues with frequent switching") | undocumented cloak (default); `hide` ("stability issues"); `place_in_corner` | moving them off-screen |
-| Crash recovery | `parked-windows.json` | — | — | recovery file + `ktwm recover` |
+| Crash recovery | `parked-windows.json` | — | — | recovery file + `ktwm-cli recover` |
 | Cap on windows per workspace | none | none | none | none |
 | Moves windows when a workspace is full | never | never | never | never |
 
@@ -58,7 +58,7 @@ small, and a failed registration is reported like any other hotkey today. A digi
 fails to register disables only that action.
 
 There is no workspace indicator. Switching prints `monitor M shows workspace N` to the console.
-`ktwm list` runs as a separate process and cannot ask the running ktwm which workspace a window is
+`ktwm-cli list` runs as a separate process and cannot ask the running ktwm which workspace a window is
 on, so it shows `off` as the monitor of any window that is on no monitor.
 
 ### Hiding: park windows off-screen
@@ -74,7 +74,7 @@ monitor. They stay normal windows:
   saves work and is harmless.
 
 If ktwm dies without restoring them, a parked window is still alive and in the taskbar, only out of
-sight: `ktwm recover` brings it back, and so does the keyboard route (`Alt+Space`, Move, an arrow
+sight: `ktwm-cli recover` brings it back, and so does the keyboard route (`Alt+Space`, Move, an arrow
 key, then move the mouse).
 
 Parked windows are written as `SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE | SWP_NOZORDER` like every other
@@ -129,7 +129,7 @@ file, `%LOCALAPPDATA%\ktwm\parked.tsv`:
 - Deleted once nothing is parked: after the restore on quit or pause.
 - Plain tab-separated text, so no new dependency is needed.
 
-`ktwm recover` reads the file and restores each listed window whose HWND is still a top-level
+`ktwm-cli recover` reads the file and restores each listed window whose HWND is still a top-level
 window of the same executable and class, then deletes the file. It also moves any other app window
 lying entirely outside every monitor onto the primary monitor, which covers a missing or damaged
 file. On startup, `ktwm` runs the same recovery first when it finds the file.
@@ -157,7 +157,7 @@ This replaces the MVP rule "no persisted state". The file only exists while wind
 - `runtime.rs`: switching applies the new workspace before parking the old one, so the screen is
   never empty; a classification for parked windows (they are on no monitor, and
   `MonitorFromWindow` would otherwise answer the nearest one).
-- `recovery.rs` (new): reading, writing and `ktwm recover`.
+- `recovery.rs` (new): reading, writing and `ktwm-cli recover`.
 
 ## Risks to check live
 
@@ -175,7 +175,7 @@ This replaces the MVP rule "no persisted state". The file only exists while wind
 - Engine unit tests for every row of the window-rules table, the parking position, and the file
   format.
 - Live, following the `live-window-test` skill: park and unpark Notepads; kill ktwm with
-  `Stop-Process` while windows are parked and check that `ktwm recover` brings every one back;
+  `Stop-Process` while windows are parked and check that `ktwm-cli recover` brings every one back;
   `Alt+Tab` to a parked window; unplugging a monitor if one can be spared.
 
 ## Decisions

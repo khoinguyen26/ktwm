@@ -207,7 +207,7 @@ impl Rule {
     }
 }
 
-/// `ms-teams.exe class TeamsWebView: workspace 8, first window`, as `ktwm config check` prints
+/// `ms-teams.exe class TeamsWebView: workspace 8, first window`, as `ktwm-cli config check` prints
 /// a rule.
 impl fmt::Display for Rule {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

@@ -373,7 +373,7 @@ impl Runtime {
         }
     }
 
-    /// A monitor's number in `ktwm list`, or "gone" when it is not attached.
+    /// A monitor's number in `ktwm-cli list`, or "gone" when it is not attached.
     fn monitor_label(&self, key: MonitorKey) -> String {
         match self.monitors.iter().find(|m| m.key == key) {
             Some(m) => self.monitor_number(m.id).to_string(),
@@ -708,7 +708,7 @@ impl Runtime {
             .unwrap_or_else(monitor_at_cursor)
     }
 
-    /// The number users see for a monitor: its place in `ktwm list`, from 1.
+    /// The number users see for a monitor: its place in `ktwm-cli list`, from 1.
     fn monitor_number(&self, monitor: MonitorId) -> usize {
         self.monitors
             .iter()

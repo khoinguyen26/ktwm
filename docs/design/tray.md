@@ -1,7 +1,7 @@
 # Design: Tray Icon and Running Without a Console
 
-**Status: accepted and implemented; live tests pending.** The user-facing behaviour is in `docs/controls.md` (Running without a
-console); this page keeps the reasoning.
+**Status: accepted and implemented; live tests pending.** The user-facing behaviour is in `docs/controls.md` (Running ktwm);
+this page keeps the reasoning.
 
 ## Goal
 
@@ -14,24 +14,26 @@ tips, a settings window (later accepted as the [rules window](rules-window.md), 
 
 ## Decisions so far
 
-1. **Two binaries** from the one package: `ktwm.exe` (console, unchanged: the CLI and foreground
-   runs) and `ktwmw.exe` (no console: only the window manager), like `python`/`pythonw`.
-2. **No diagnostics without a console.** `ktwmw.exe` writes no log; to see what ktwm is doing, run
-   `ktwm.exe` in a console. Errors the user must act on appear in a message box (below).
+1. **Two binaries** from the one package: `ktwm.exe` (no console: only the window manager) and
+   `ktwm-cli.exe` (console: the CLI and foreground runs). They were first `ktwmw.exe` and
+   `ktwm.exe`, like `pythonw`/`python`; on 2026-12-11 they were renamed so the program users
+   download and run is plain `ktwm.exe`, with the console one for troubleshooting.
+2. **No diagnostics without a console.** `ktwm.exe` writes no log; to see what ktwm is doing, run
+   `ktwm-cli.exe` in a console. Errors the user must act on appear in a message box (below).
 3. **A real app icon**, drawn by the user, used for the tray and as the executables' icon.
 4. **Start with Windows is a documented shortcut** in the Startup folder, pointing at
-   `ktwmw.exe`. ktwm never creates it, so the recovery file stays the only thing ktwm writes.
+   `ktwm.exe`. ktwm never creates it, so the recovery file stays the only thing ktwm writes.
 
 ## Why two binaries
 
-What the console does today, and what replaces it in `ktwmw.exe`:
+What the console does today, and what replaces it in `ktwm.exe`:
 
 | Today | Without a console |
 | --- | --- |
 | `eprintln!` messages: startup summary, hotkey conflicts, config errors, diagnostics | Errors to act on in a message box; the rest is dropped (Rust's stdio ignores a missing handle) |
 | Ctrl+C or closing the console restores and quits | The tray menu's Quit, the hotkey, sign-out and the panic hook, which already work |
 | A second copy fails on the quit hotkey and prints why | A message box says ktwm is already running |
-| CLI commands print and the shell waits for them | Stay in `ktwm.exe` |
+| CLI commands print and the shell waits for them | Stay in `ktwm-cli.exe` |
 
 Alternatives:
 
@@ -43,18 +45,18 @@ Alternatives:
 
 ## The second binary
 
-`src/bin/ktwmw.rs`, with `#![windows_subsystem = "windows"]`, calls the same `win32::run` as
-`ktwm.exe`. It takes `--config PATH` and `--exit-after SECS` (the latter for live tests);
-`--dry-run` prints rects, which would go nowhere, so `ktwmw.exe` refuses it and points at
-`ktwm.exe --dry-run`. CLI subcommands are refused the same way. A usage error is a message box.
+`src/main.rs`, with `#![windows_subsystem = "windows"]`, calls the same `win32::run` as
+`ktwm-cli.exe`. It takes `--config PATH` and `--exit-after SECS` (the latter for live tests);
+`--dry-run` prints rects, which would go nowhere, so `ktwm.exe` refuses it and points at
+`ktwm-cli.exe --dry-run`. CLI subcommands are refused the same way. A usage error is a message box.
 
-`ktwm.exe` keeps everything it does today, and shows the tray icon too: one code path, and a
+`ktwm-cli.exe` keeps everything it does today, and shows the tray icon too: one code path, and a
 mouse way to quit a console run.
 
 ## Errors to act on
 
 `win32::run` reports through a small sink instead of `eprintln!` for these messages: the console
-binary prints them, `ktwmw.exe` shows them in a message box (`MB_ICONWARNING`, title `ktwm`):
+binary prints them, `ktwm.exe` shows them in a message box (`MB_ICONWARNING`, title `ktwm`):
 
 | When | Message box, then |
 | --- | --- |
@@ -123,7 +125,7 @@ still builds anywhere.
 ## Start with Windows
 
 Documented in `README.md`, `docs/controls.md` and the `ktwm-setup` skill: a shortcut to
-`ktwmw.exe` in the Startup folder (`shell:startup`), with a PowerShell snippet to create it and
+`ktwm.exe` in the Startup folder (`shell:startup`), with a PowerShell snippet to create it and
 the instruction to delete it to stop. It runs ktwm unelevated, as AGENTS.md requires.
 
 Alternatives, not chosen: the per-user `Run` registry key (same effect, harder to see), Task
@@ -139,7 +141,7 @@ file).
 
 ## Code changes
 
-- `src/bin/ktwmw.rs`: the windowless entry point (Cargo finds it; no `[[bin]]` entry needed);
+- `src/main.rs`: the windowless entry point (Cargo finds it; no `[[bin]]` entry needed);
   `src/cli.rs`: its flags (`RunOptions::parse_windowless`).
 - `src/alerts.rs`: the platform-free alert queue; `src/win32/alert.rs`: printing, posting and the
   message box; `src/engine/tray.rs`: the menu's items and the tooltip.
@@ -150,34 +152,34 @@ file).
 - `windows` features: `Win32_UI_Shell` (`Shell_NotifyIconW`); the rest is in features ktwm
   already uses.
 - Docs: `AGENTS.md` (two binaries; the tray is in scope), `README.md`, `docs/controls.md`,
-  `docs/recovery.md` (Ctrl+C applies to `ktwm.exe`; the tray's Quit), `docs/security-and-privacy.md`
+  `docs/recovery.md` (Ctrl+C applies to `ktwm-cli.exe`; the tray's Quit), `docs/security-and-privacy.md`
   (logs only in a console), `docs/development.md`, and the `ktwm-setup` skill.
 
 ## Testing
 
-- Unit tests: `ktwmw` flag parsing and refusals, the menu's labels from the hotkey table, the
+- Unit tests: `ktwm.exe` flag parsing and refusals, the menu's labels from the hotkey table, the
   alert queue, and (with the icon) the `.res` writer (directory and image offsets for a sample
   `.ico`).
 - A panic in ktwm's window procedure aborts the process after the panic hook restores windows
-  and removes the icon; `ktwmw.exe` shows no box for it (a box in the panic hook would dispatch
+  and removes the icon; `ktwm.exe` shows no box for it (a box in the panic hook would dispatch
   messages into a half-unwound runtime). The icon disappearing is the sign.
-- Live, bounded runs (live-window-test skill): `ktwmw.exe --exit-after` shows the icon and
+- Live, bounded runs (live-window-test skill): `ktwm.exe --exit-after` shows the icon and
   restores windows; Pause and Quit from the menu; a second copy shows "already running";
   Explorer restart brings the icon back; a config error shows a box and tiling continues;
   sign out and back in with the Startup shortcut.
 
 ## Live test (2026-12-10)
 
-Run 1: `ktwmw.exe --exit-after 90` with three Notepad windows and the user's apps open. The user
+Run 1: `ktwm.exe --exit-after 90` with three Notepad windows and the user's apps open. The user
 saw the tray icon and its `ktwm` / `ktwm (paused)` tooltip, used the menu's Pause, Resume and
-Quit, and a second `ktwmw.exe` showed the "already running" box without moving anything. Every
+Quit, and a second `ktwm.exe` showed the "already running" box without moving anything. Every
 window was back at its recorded frame afterwards, and no recovery file was left.
 
-Run 2: `ktwmw.exe --exit-after 30 --config <file with workspace = 12>`. The user saw the box
+Run 2: `ktwm.exe --exit-after 30 --config <file with workspace = 12>`. The user saw the box
 naming the line; tiling went on without rules while it was open, and `--exit-after` quit and
 restored cleanly with the box still up.
 
-Run 3: `ktwmw.exe --exit-after 60`, Explorer killed while it ran (Windows restarted it). The
+Run 3: `ktwm.exe --exit-after 60`, Explorer killed while it ran (Windows restarted it). The
 icon was gone for about 3 s and came back on `TaskbarCreated` (checked with
 `Shell_NotifyIconGetRect`); at exit it was removed. All app windows were back at their recorded
 frames; the one File Explorer window closed with Explorer, as it always does.

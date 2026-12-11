@@ -7,7 +7,7 @@ differ, that doc and the code win.
 ## Goal
 
 Add, move and remove [app rules](rules.md) without editing `config.toml` by hand or looking up
-an executable's name with `ktwm list`. A window shows the nine workspaces as squares. Each square
+an executable's name with `ktwm-cli list`. A window shows the nine workspaces as squares. Each square
 holds the apps that open there and has a `+` to add one. Removing an app from a square removes its
 rule.
 
@@ -18,7 +18,7 @@ Not in scope:
 - reordering rules, or dragging apps between squares (remove and add instead);
 - rules that pick a monitor (still deferred, [monitors.md](monitors.md#rules-that-name-a-monitor));
 - window titles anywhere in the window;
-- a CLI to edit rules (`ktwm rules add`): possible later, on the same editing code.
+- a CLI to edit rules (`ktwm-cli rules add`): possible later, on the same editing code.
 
 ## What Spaceman does
 
@@ -170,7 +170,7 @@ as it does today after `Alt+Shift+R`.
 - **Only rules change.** The edit touches only `[[rules]]` tables (adding, changing `workspace`,
   `float` or `windows`, removing). Every other line, comment and blank line is written back as it
   was.
-- **A file with errors** (as `ktwm config check` sees them) opens the window read-only: it shows
+- **A file with errors** (as `ktwm-cli config check` sees them) opens the window read-only: it shows
   the error and its line where the squares would be, and changes nothing. Fixing the file and
   reopening the window brings the squares back.
 - **Checked after writing:** the new content is parsed with the same parser as at startup before
@@ -263,7 +263,7 @@ New `windows` features: `Win32_UI_Controls_Dialogs` (the Open dialog). `SHGetFil
   squares, look dated next to the bar, and dark mode needs undocumented APIs.
 - **A UI library** (Slint, egui) or **WebView2**. A modern look, but a large dependency for nine
   squares.
-- **A CLI only** (`ktwm rules add/remove`, `ktwm rules pick`). The smallest change, but not what
+- **A CLI only** (`ktwm-cli rules add/remove`, `ktwm-cli rules pick`). The smallest change, but not what
   the user wants to use day to day. Still possible later on `rules/edit.rs`.
 - **Saving on close** instead of on every change. One write, and a Cancel would be possible, but a
   crash or a quit with the window open loses the edits.
@@ -303,11 +303,11 @@ New `windows` features: `Win32_UI_Controls_Dialogs` (the Open dialog). `SHGetFil
   `--exit-after`: open the window from the hotkey and the tray; add Notepad to 3 with Notepad open
   on 1 and check it parks on 3 when the window closes; remove the rule; add a float rule; a file
   with an error opens read-only; two monitors at different scales; quit with the window open; then
-  compare `ktwm list --rects` before and after.
+  compare `ktwm-cli list --rects` before and after.
 
 ## Live test (2026-12-11)
 
-Run 1: `ktwm.exe --exit-after 180 --config <scratch file>`, two monitors, three Notepad windows,
+Run 1: `ktwm-cli.exe --exit-after 180 --config <scratch file>`, two monitors, three Notepad windows,
 the user's apps open. The user opened the window with `Alt+Shift+S` and the tray, added
 `notepad.exe` to 3 and `Code.exe` to 2, removed Notepad's rule and added it again. On each close
 the app's topmost window moved to its workspace and focus went to the shown workspace; the

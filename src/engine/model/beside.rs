@@ -72,7 +72,7 @@ mod tests {
         Workspace::from_number(number).unwrap_or_default()
     }
 
-    /// Monitors listed primary first (the middle one), as `ktwm list` numbers them, not in
+    /// Monitors listed primary first (the middle one), as `ktwm-cli list` numbers them, not in
     /// screen order: a laptop on the left, the primary in the middle, a third on the right.
     fn three() -> Model {
         let mut model = Model::new(LayoutParams::default());

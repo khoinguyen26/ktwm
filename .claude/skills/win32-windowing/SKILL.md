@@ -225,7 +225,7 @@ with it.
 
 ## Debugging checklist
 
-- Wrong classification: `ktwm list` shows facts and reason; write the failing case as an engine test
+- Wrong classification: `ktwm-cli list` shows facts and reason; write the failing case as an engine test
   first.
 - Re-tile loop / jitter: a location event from our own write is not being ignored, or an app
   enforces a minimum size; compare the applied and reported rects.

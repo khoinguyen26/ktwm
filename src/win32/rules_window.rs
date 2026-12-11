@@ -222,7 +222,7 @@ fn read(path: &std::path::Path) -> (Content, String) {
 fn cannot_edit(error: &str) -> String {
     format!(
         "The config file has an error, so this window does not change it:\n\n{error}\n\n\
-         Fix the file in a text editor (ktwm config check shows what is wrong), then open this \
+         Fix the file in a text editor (ktwm-cli config check shows what is wrong), then open this \
          window again."
     )
 }

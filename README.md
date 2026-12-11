@@ -29,8 +29,8 @@ with `Alt+Shift` hotkeys. When you pause or quit, every window goes back where i
 | `Alt+Shift+,` / `Alt+Shift+.` | Focus the monitor to the left / right |
 | `Ctrl+Alt+Shift+,` / `Ctrl+Alt+Shift+.` | Move the focused window to the monitor to the left / right |
 
-See [docs/controls.md](docs/controls.md) for workspaces and the CLI. After a crash, `ktwm recover`
-brings back windows parked on hidden workspaces.
+See [docs/controls.md](docs/controls.md) for workspaces and the CLI. After a crash, starting ktwm
+again (or `ktwm-cli recover`) brings back windows parked on hidden workspaces.
 
 To open an app on a workspace every time (Teams on 8, Outlook on 9) or keep it from tiling, add a
 rule to `%APPDATA%\ktwm\config.toml`; see [docs/configuration.md](docs/configuration.md).
@@ -39,13 +39,14 @@ rule to `%APPDATA%\ktwm\config.toml`; see [docs/configuration.md](docs/configura
 
 ```powershell
 cargo build --release
-.\target\release\ktwm.exe     # in a console, printing what it does
-.\target\release\ktwmw.exe    # without a console: a tray icon pauses or quits it
+.\target\release\ktwm.exe        # ktwm itself: no console, a tray icon pauses or quits it
+.\target\release\ktwm-cli.exe    # the command line: `list`, `recover`, and runs that print what they do
 ```
 
-Before running it, quit any other window manager (komorebi, GlazeWM, PowerToys FancyZones). To
-start ktwm with Windows, put a shortcut to `ktwmw.exe` in your Startup folder; see
-[Running without a console](docs/controls.md#running-without-a-console).
+`ktwm.exe` is all you need day to day; `ktwm-cli.exe` is for troubleshooting. Before running ktwm,
+quit any other window manager (komorebi, GlazeWM, PowerToys FancyZones). To start ktwm with
+Windows, put a shortcut to `ktwm.exe` in your Startup folder; see
+[Running ktwm](docs/controls.md#running-ktwm).
 
 ## Docs
 

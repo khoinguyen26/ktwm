@@ -6,7 +6,9 @@ rust-version = "1.100"
 description = "A small tiling window manager for Windows 11"
 license = "MIT"
 publish = false
-default-run = "ktwm"
+# `cargo run` is the console program, which prints what it does; `ktwm` (src/main.rs) has no
+# console (docs/design/tray.md).
+default-run = "ktwm-cli"
 
 # The config file (`docs/configuration.md`): approved 2026-12-10 (`docs/design/rules.md`). ktwm
 # only reads it, so `toml` goes without its writer (`display`).

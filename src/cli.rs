@@ -1,10 +1,10 @@
 //! Flags for running the window manager
-//! (`ktwm [--dry-run] [--exit-after SECS] [--config PATH]`), and for `ktwmw.exe`, which runs it
-//! without a console (`ktwmw [--exit-after SECS] [--config PATH]`).
+//! (`ktwm-cli [--dry-run] [--exit-after SECS] [--config PATH]`), and for `ktwm.exe`, which runs
+//! it without a console (`ktwm [--exit-after SECS] [--config PATH]`).
 
 use std::path::PathBuf;
 
-/// How `ktwm` runs.
+/// How `ktwm` and `ktwm-cli` run.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct RunOptions {
     /// `--dry-run`: print the rects instead of moving windows.
@@ -13,7 +13,7 @@ pub struct RunOptions {
     pub exit_after: Option<u32>,
     /// `--config PATH`: read this config file instead of `%APPDATA%\ktwm\config.toml`.
     pub config: Option<PathBuf>,
-    /// Run by `ktwmw.exe`, without a console: errors the user must act on go to a message box.
+    /// Run by `ktwm.exe`, without a console: errors the user must act on go to a message box.
     pub windowless: bool,
 }
 
@@ -46,14 +46,14 @@ impl RunOptions {
         Ok(options)
     }
 
-    /// The arguments of `ktwmw.exe`. It only runs the window manager: whatever prints (the CLI
+    /// The arguments of `ktwm.exe`. It only runs the window manager: whatever prints (the CLI
     /// commands, `--dry-run`, `--help`) would print to no console, so it is refused with a pointer
-    /// to `ktwm.exe`.
+    /// to `ktwm-cli.exe`.
     pub fn parse_windowless(args: &[&str]) -> Result<Self, String> {
         let console_only = |what: &str| {
             format!(
-                "ktwmw.exe runs ktwm without a console, so it cannot show {what}. \
-                 Run it with ktwm.exe instead."
+                "ktwm.exe runs ktwm without a console, so it cannot show {what}. \
+                 Run it with ktwm-cli.exe instead."
             )
         };
         match args.first().copied() {
@@ -149,7 +149,7 @@ mod tests {
         ] {
             let refused = RunOptions::parse_windowless(args);
             assert!(
-                refused.as_ref().is_err_and(|e| e.contains("ktwm.exe")),
+                refused.as_ref().is_err_and(|e| e.contains("ktwm-cli.exe")),
                 "{args:?}: {refused:?}"
             );
         }
