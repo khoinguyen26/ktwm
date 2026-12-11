@@ -481,45 +481,53 @@ impl Runtime {
 
     /// Applies the layout; with `settle`, arms a settle pass if anything moved.
     fn apply_layout(&mut self, settle: bool) {
-        let mut moved = false;
-        let mut refused = false;
-        for p in self.model.layout() {
-            if self.dry_run {
-                self.printed_parked.remove(&p.window);
-                if self.printed.insert(p.window, p.rect) != Some(p.rect) {
-                    let exe = exe_of(p.window).unwrap_or_else(|| "?".into());
-                    println!(
-                        "would place {} ({exe}) at {}",
-                        p.window,
-                        format_rect(p.rect)
-                    );
+        // The windows sent a move by this call. Moves are posted, so theirs may not have
+        // happened yet.
+        let mut moved = HashSet::new();
+        loop {
+            let mut refused = false;
+            for p in self.model.layout() {
+                if self.dry_run {
+                    self.printed_parked.remove(&p.window);
+                    if self.printed.insert(p.window, p.rect) != Some(p.rect) {
+                        let exe = exe_of(p.window).unwrap_or_else(|| "?".into());
+                        println!(
+                            "would place {} ({exe}) at {}",
+                            p.window,
+                            format_rect(p.rect)
+                        );
+                    }
+                    continue;
                 }
-                continue;
-            }
-            self.printed.insert(p.window, p.rect);
-            match place::place(p.window, p.rect) {
-                Placed::Unchanged => {}
-                Placed::Moved => moved = true,
-                Placed::Denied => {
-                    eprintln!(
-                        "ktwm: Windows refused to move {} (running as administrator?); floating it",
-                        p.window
-                    );
-                    self.model.mark_unmovable(p.window);
-                    refused = true;
+                self.printed.insert(p.window, p.rect);
+                match place::place(p.window, p.rect, moved.contains(&p.window)) {
+                    Placed::Unchanged => {}
+                    Placed::Moved => {
+                        moved.insert(p.window);
+                    }
+                    Placed::Denied => {
+                        eprintln!(
+                            "ktwm: Windows refused to move {} (running as administrator?); floating it",
+                            p.window
+                        );
+                        self.model.mark_unmovable(p.window);
+                        refused = true;
+                    }
+                    Placed::Failed(reason) => {
+                        eprintln!("ktwm: could not move {}: {reason}", p.window);
+                    }
                 }
-                Placed::Failed(reason) => eprintln!("ktwm: could not move {}: {reason}", p.window),
             }
-        }
-        if refused {
-            // The refused windows left the layout; the rest take their space.
-            self.apply_layout(settle);
-            return;
+            // The refused windows left the layout; the rest take their space, moved again after
+            // the moves still queued.
+            if !refused {
+                break;
+            }
         }
         self.return_floating();
         self.park_hidden();
         self.update_bars();
-        if moved && settle {
+        if !moved.is_empty() && settle {
             set_timer(self.window, timer::SETTLE, timer::SETTLE_MS);
         }
     }

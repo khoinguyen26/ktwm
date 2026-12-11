@@ -19,7 +19,7 @@ Last updated: 2026-12-11.
 | Running without a console: `ktwmw.exe`, a tray icon (pause/resume, quit), message boxes for errors to act on | [tray.md](design/tray.md) |
 | Move and focus across monitors: `Alt+Shift+,` / `.` focus the monitor to the left / right, `Ctrl` added moves the focused window there | [monitors.md](design/monitors.md) |
 
-## Hardening (2026-12-09 and 2026-12-10)
+## Hardening (2026-12-09 to 2026-12-11)
 
 The core was live-tested against events nobody had tried with workspaces and the bar:
 
@@ -32,6 +32,7 @@ The core was live-tested against events nobody had tried with workspaces and the
 | Unplug and replug a monitor | Fixed: windows go back to it when it returns |
 | Crash safety (kill ktwm with windows parked, then `ktwm recover` or a restart) | Passed |
 | Remote Desktop into the machine running ktwm | Not run: needs a second machine |
+| Elevated Task Manager opened next to tiled windows (2026-12-11) | Fixed: admin windows now float as `elevated` before any move (ktwm reads the process token). When a move is still refused (a process ktwm cannot query), the re-tile re-sends the moves still queued, so the other windows no longer keep the size they had while it was briefly in the layout |
 
 ## Open checks
 
