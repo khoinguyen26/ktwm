@@ -102,5 +102,5 @@ Following the `live-window-test` skill, with `--exit-after`:
 Run on 2026-12-11 (two monitors, 180 s, the user's own apps plus three Notepads): clicks switched
 workspaces and the window there took keyboard focus (Windows never refused it), sliding off a
 label cancelled the click, clicking the shown workspace did nothing, and every window was
-restored with no recovery file left. Still owed: clicking the second monitor's bar while focus is
-on the first, and the hover and press states.
+restored with no recovery file left. The hover and press states looked right in a second run the
+same day. Still owed: clicking the second monitor's bar while focus is on the first.
