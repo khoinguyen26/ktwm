@@ -12,7 +12,7 @@ Last updated: 2026-12-11.
 | --- | --- |
 | Tiling: dwindle for 1–3 windows, a two-row grid from 4, dwindle at every count on `Alt+Shift+T`; maximized windows adopted at a scan; room for apps' minimum sizes | (in [controls.md](controls.md) › Layout) |
 | Nine workspaces per monitor, hidden by parking windows off-screen, with a recovery file and `ktwm recover` | [workspaces.md](design/workspaces.md) |
-| A display-only workspace bar on each monitor | [bar.md](design/bar.md) |
+| A workspace bar on each monitor; left-click a number to show that workspace | [bar.md](design/bar.md), [clickable-bar.md](design/clickable-bar.md) |
 | Monitors across sleep and replugging: a 10 s grace period for a monitor that drops out; windows given back when an unplugged monitor returns | [workspaces.md](design/workspaces.md), [limitations.md](limitations.md) |
 | A remote workspace (`Alt+Shift+0`) where Remote Desktop and Hyper-V sessions float | [remote-workspace.md](design/remote-workspace.md) |
 | App rules in `%APPDATA%\ktwm\config.toml`: route an app to a workspace, or float it | [rules.md](design/rules.md) |
@@ -42,6 +42,9 @@ Live checks still owed by finished features:
 - The rules window ([rules-window.md](design/rules-window.md) › Live test): Browse for an app…,
   a file with an error, two monitors at different scales, quit with it open. Adding, moving,
   removing and applying rules on close passed on 2026-12-11.
+- The clickable bar ([clickable-bar.md](design/clickable-bar.md) › Live test): clicking the
+  second monitor's bar while focus is on the first, and the hover and press states. Clicks,
+  focus after a click, slide-off and clicking the shown workspace passed on 2026-12-11.
 - Sign in with the Startup shortcut to `ktwmw.exe` ([tray.md](design/tray.md)).
 - App rules with the apps that motivated them, Teams (`ms-teams.exe`) and the new Outlook
   (`olk.exe`); the live runs used Notepad and Explorer in their place ([rules.md](design/rules.md)).
@@ -60,8 +63,6 @@ changes an invariant:
 - **Monocle**: one window fills the monitor (a third layout).
 - **Remembered workspaces**: which window was on which workspace, kept across restarts. Writing
   that to disk changes the rule that the recovery file is the only state ktwm writes.
-- **Clickable bar**: switch workspaces by clicking the bar ("any UI beyond the workspace bar
-  (clicks...)" is out of scope today).
 
 ## Decisions that shape future work
 

@@ -181,8 +181,13 @@ Tiled windows start one gap (8 px) below it, and its numbers sit in the middle.
   workspace that holds windows (grey), in number order, with the remote workspace last as `RDP`. A workspace holds windows when it has
   tiled or parked windows, or a minimized or maximized one that will return to it; floating
   windows do not count. At startup it reads just `1`.
-- It is display only: clicking it does nothing and never takes focus. It has no taskbar button
-  and is not in `Alt+Tab`.
+- Left-click a number to show that workspace on that bar's monitor, the same as `Alt+Shift+N`
+  there (`RDP` as `Alt+Shift+0`). The click counts when the button comes up on the number it went
+  down on. Other buttons, the wheel, and clicks beside the numbers do nothing; empty workspaces
+  are not on the bar, so reach them with the keys. A number under the pointer lights up on a dim
+  grey block, a little brighter while you hold the button on it. Clicking never gives the bar
+  focus. It has no
+  taskbar button and is not in `Alt+Tab`.
 - It is not always on top: a window you maximize, a full-screen app, or a floating window can
   cover it.
 - Pause hides it, resume shows it again, and quit removes it. It shows numbers only, never window
