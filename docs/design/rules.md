@@ -13,7 +13,8 @@ and which apps never tile. Today the only way is to move each window by hand wit
 
 Not in scope:
 
-- choosing the monitor in a rule (later, with the move-to-monitor work);
+- choosing the monitor in a rule (still deferred: it needs a stable name for a monitor;
+  [monitors.md](monitors.md#rules-that-name-a-monitor));
 - matching on window titles (see [Privacy](#safety-and-privacy));
 - a settings window, or any UI beyond the workspace bar;
 - watching the file for changes (it is read at startup and on `Alt+Shift+R`);

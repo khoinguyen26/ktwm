@@ -100,7 +100,8 @@ Rules place a window only the first time ktwm lists it:
   matching window of each app (the first one Windows lists, usually the one used last) goes to
   its workspace, quietly. If that parks the window you were using, ktwm focuses a window of the
   workspace that is shown instead, so typing never goes to a window you cannot see.
-- A window you move afterwards with `Ctrl+Alt+Shift+N` stays where you put it.
+- A window you move afterwards, with `Ctrl+Alt+Shift+N` or to another monitor, stays where you put
+  it.
 - A window that you minimize or maximize and then restore returns to its place, not to its rule's
   workspace.
 - A window that opens maximized or full screen follows its rule once you restore it.

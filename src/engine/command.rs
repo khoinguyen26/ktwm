@@ -1,5 +1,6 @@
 //! Hotkey commands and their keys (`docs/controls.md` › Hotkeys). Every binding is
-//! `Alt+Shift+<key>`, except moving a window to a workspace: `Ctrl+Alt+Shift+<digit>`.
+//! `Alt+Shift+<key>`, except moving a window to a workspace or a monitor:
+//! `Ctrl+Alt+Shift+<key>`.
 
 use std::fmt;
 use std::sync::LazyLock;
@@ -23,6 +24,17 @@ pub enum Command {
     ShowWorkspace(Workspace),
     /// Move the focused window to this workspace on its monitor.
     SendToWorkspace(Workspace),
+    /// Focus the monitor beside the focused one (`docs/design/monitors.md`).
+    FocusMonitor(Direction),
+    /// Move the focused window to the monitor beside its own.
+    SendToMonitor(Direction),
+}
+
+/// Which way to the monitor beside: by screen position, wrapping.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum Direction {
+    Left,
+    Right,
 }
 
 /// The modifier keys held for a hotkey.
@@ -41,6 +53,10 @@ pub enum Key {
     Digit(u8),
     Enter,
     Space,
+    /// `,`: the monitor to the left.
+    Comma,
+    /// `.`: the monitor to the right.
+    Period,
 }
 
 /// One hotkey.
@@ -51,8 +67,8 @@ pub struct Binding {
     pub command: Command,
 }
 
-/// Every hotkey, in the order `docs/controls.md` lists them: the window commands, then the
-/// workspace keys.
+/// Every hotkey, in the order `docs/controls.md` lists them: the window commands, the workspace
+/// keys, then the monitor keys.
 pub static BINDINGS: LazyLock<Vec<Binding>> = LazyLock::new(|| {
     let alt_shift = |key, command| Binding {
         modifiers: Modifiers::AltShift,
@@ -82,6 +98,17 @@ pub static BINDINGS: LazyLock<Vec<Binding>> = LazyLock::new(|| {
             command: Command::SendToWorkspace(workspace),
         });
     }
+    for (key, direction) in [
+        (Key::Comma, Direction::Left),
+        (Key::Period, Direction::Right),
+    ] {
+        bindings.push(alt_shift(key, Command::FocusMonitor(direction)));
+        bindings.push(Binding {
+            modifiers: Modifiers::CtrlAltShift,
+            key,
+            command: Command::SendToMonitor(direction),
+        });
+    }
     bindings
 });
 
@@ -97,13 +124,15 @@ impl fmt::Display for Binding {
             Key::Digit(d) => write!(f, "{d}"),
             Key::Enter => f.write_str("Enter"),
             Key::Space => f.write_str("Space"),
+            Key::Comma => f.write_str(","),
+            Key::Period => f.write_str("."),
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{BINDINGS, Binding, Command, Key, Modifiers};
+    use super::{BINDINGS, Binding, Command, Direction, Key, Modifiers};
     use crate::engine::{WORKSPACES, Workspace};
     use std::collections::HashSet;
 
@@ -114,16 +143,16 @@ mod tests {
         let commands: HashSet<Command> = BINDINGS.iter().map(|b| b.command).collect();
         assert_eq!(keys.len(), BINDINGS.len());
         assert_eq!(commands.len(), BINDINGS.len());
-        assert_eq!(BINDINGS.len(), 10 + 2 * WORKSPACES);
+        assert_eq!(BINDINGS.len(), 10 + 2 * WORKSPACES + 4);
     }
 
     #[test]
-    fn keys_are_uppercase_letters_or_digits() {
+    fn keys_are_uppercase_letters_digits_or_named_keys() {
         for b in BINDINGS.iter() {
             match b.key {
                 Key::Letter(c) => assert!(c.is_ascii_uppercase(), "{c}"),
                 Key::Digit(d) => assert!(d <= 9, "{d}"),
-                Key::Enter | Key::Space => {}
+                Key::Enter | Key::Space | Key::Comma | Key::Period => {}
             }
         }
     }
@@ -158,6 +187,14 @@ mod tests {
         assert_eq!(
             find(Command::SendToWorkspace(Workspace::REMOTE)).as_deref(),
             Some("Ctrl+Alt+Shift+0")
+        );
+        assert_eq!(
+            find(Command::FocusMonitor(Direction::Left)).as_deref(),
+            Some("Alt+Shift+,")
+        );
+        assert_eq!(
+            find(Command::SendToMonitor(Direction::Right)).as_deref(),
+            Some("Ctrl+Alt+Shift+.")
         );
     }
 }

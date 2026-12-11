@@ -25,6 +25,8 @@ with `Alt+Shift` hotkeys. When you pause or quit, every window goes back where i
 | `Alt+Shift+1`…`9` | Show workspace 1–9 on the focused monitor |
 | `Ctrl+Alt+Shift+1`…`9` | Move the focused window to workspace 1–9 |
 | `Alt+Shift+0` / `Ctrl+Alt+Shift+0` | Show the remote workspace / move the focused window there |
+| `Alt+Shift+,` / `Alt+Shift+.` | Focus the monitor to the left / right |
+| `Ctrl+Alt+Shift+,` / `Ctrl+Alt+Shift+.` | Move the focused window to the monitor to the left / right |
 
 See [docs/controls.md](docs/controls.md) for workspaces and the CLI. After a crash, `ktwm recover`
 brings back windows parked on hidden workspaces.
