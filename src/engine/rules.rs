@@ -16,6 +16,8 @@ use toml::Spanned;
 use super::classify::WindowFacts;
 use super::workspace::Workspace;
 
+pub mod edit;
+
 /// The config file format this ktwm reads (`version = 1`).
 pub const VERSION: i64 = 1;
 
@@ -162,6 +164,23 @@ impl Rules {
     /// Every rule with its id, in file order.
     pub fn iter(&self) -> impl Iterator<Item = (RuleId, &Rule)> {
         self.rules.iter().enumerate().map(|(i, r)| (RuleId(i), r))
+    }
+
+    /// The rules that are new since `old`, or whose action changed: no rule of `old` has the same
+    /// executable, class and action. The rules window moves the open windows these match
+    /// (`docs/design/rules-window.md` › Applying rules to open windows).
+    #[must_use]
+    pub fn changed_since(&self, old: &Self) -> Vec<RuleId> {
+        self.iter()
+            .filter(|(_, rule)| {
+                !old.rules.iter().any(|o| {
+                    o.exe.eq_ignore_ascii_case(&rule.exe)
+                        && o.class == rule.class
+                        && o.action == rule.action
+                })
+            })
+            .map(|(id, _)| id)
+            .collect()
     }
 
     #[must_use]
@@ -608,5 +627,55 @@ float = true
         let ids: Vec<String> = rules.iter().map(|(id, _)| id.to_string()).collect();
         assert_eq!(ids, vec!["1", "2", "3", "4"]);
         assert_eq!(RuleId(0).number(), 1);
+    }
+
+    #[test]
+    fn changed_rules_are_new_or_retargeted_ones() {
+        let old = parse(
+            "version = 1
+             [[rules]]
+exe = \"a.exe\"
+workspace = 2
+             [[rules]]
+exe = \"b.exe\"
+float = true
+             [[rules]]
+exe = \"c.exe\"
+class = \"Main\"
+workspace = 3
+",
+        );
+        let new = parse(
+            "version = 1
+             [[rules]]
+exe = \"c.exe\"
+class = \"Main\"
+workspace = 3
+             [[rules]]
+exe = \"A.EXE\"
+workspace = 2
+             [[rules]]
+exe = \"b.exe\"
+workspace = 4
+             [[rules]]
+exe = \"c.exe\"
+workspace = 5
+             [[rules]]
+exe = \"d.exe\"
+workspace = 6
+windows = \"all\"
+",
+        );
+        let changed: Vec<usize> = new
+            .changed_since(&old)
+            .iter()
+            .map(|id| id.number())
+            .collect();
+        assert_eq!(
+            changed,
+            vec![3, 4, 5],
+            "moving a rule or changing case is no change"
+        );
+        assert!(old.changed_since(&old).is_empty());
     }
 }

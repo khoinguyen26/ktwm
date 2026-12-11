@@ -10,6 +10,7 @@ pub mod layout;
 pub mod model;
 pub mod park;
 pub mod rules;
+pub mod rules_window;
 pub mod tray;
 pub mod workspace;
 

@@ -10,6 +10,7 @@ mod hotkeys;
 mod monitors;
 mod place;
 mod recovery;
+mod rules_window;
 mod runtime;
 mod tray;
 mod window;

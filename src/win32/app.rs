@@ -2,7 +2,7 @@
 //! the quit hotkey or the tray menu's Quit, Ctrl+C or console close, sign-out or shutdown,
 //! `--exit-after`, and panics.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 use std::time::{Duration, Instant};
@@ -21,6 +21,7 @@ use windows::core::{BOOL, w};
 
 use super::alert::{self, WM_APP_ALERT, alert};
 use super::hooks;
+use super::rules_window::{self, WM_APP_RULES_CLOSE, WM_APP_RULES_CLOSED};
 use super::runtime::{Flow, Runtime};
 use super::tray::{self, WM_APP_TRAY};
 use super::{hotkeys, place, recovery, set_dpi_awareness, set_timer, timer};
@@ -28,12 +29,14 @@ use crate::cli::RunOptions;
 use crate::config;
 use crate::engine::{Command, Rules};
 
-/// Posted by the console handler (another thread): restore and quit. `WM_APP + 2` and `+ 3` are
-/// [`WM_APP_ALERT`] and [`WM_APP_TRAY`].
+/// Posted by the console handler (another thread): restore and quit. `WM_APP + 2` to `+ 5` are
+/// [`WM_APP_ALERT`], [`WM_APP_TRAY`], [`WM_APP_RULES_CLOSED`] and [`WM_APP_RULES_CLOSE`].
 const WM_APP_QUIT: u32 = WM_APP + 1;
 
 thread_local! {
     static RUNTIME: RefCell<Option<Runtime>> = const { RefCell::new(None) };
+    /// Set once windows are restored for quitting: messages still queued must not tile again.
+    static QUITTING: Cell<bool> = const { Cell::new(false) };
 }
 
 /// The hidden window, for the console handler thread.
@@ -237,15 +240,17 @@ unsafe extern "system" fn window_proc(
     match msg {
         WM_HOTKEY => {
             if let Some(command) = hotkeys::command(wparam.0) {
-                match with_runtime(|rt| (rt.command(command), rt.is_paused())) {
-                    Some((Flow::Quit, _)) => quit(),
-                    Some((Flow::Continue, paused)) => {
-                        if command == Command::Pause {
-                            tray::set_paused(window, paused);
-                        }
-                    }
-                    None => repost(window, msg, wparam, lparam),
-                }
+                on_command(window, command, wparam);
+            }
+        }
+        WM_APP_RULES_CLOSE => {
+            if !rules_window::is_browsing() {
+                rules_window::close(true);
+            }
+        }
+        WM_APP_RULES_CLOSED if !QUITTING.get() => {
+            if with_runtime(Runtime::rules_window_closed).is_none() {
+                repost(window, msg, wparam, lparam);
             }
         }
         WM_APP_TRAY => {
@@ -289,6 +294,43 @@ unsafe extern "system" fn window_proc(
     LRESULT(0)
 }
 
+/// Runs a hotkey's command (or a tray menu item's, posted as its hotkey). The rules window opens
+/// and closes here, outside the runtime's borrow. While it is open, only pause and quit run:
+/// both close it first (unless its Open dialog is up), so nothing behind the dim switches
+/// workspace.
+fn on_command(window: HWND, command: Command, wparam: WPARAM) {
+    let open = rules_window::is_open();
+    match command {
+        Command::RulesWindow if open => {
+            if !rules_window::is_browsing() {
+                rules_window::close(true);
+            }
+            return;
+        }
+        Command::RulesWindow => {
+            match with_runtime(Runtime::rules_window_opening) {
+                Some(Some(opening)) => rules_window::open(window, opening),
+                Some(None) => {}
+                None => repost(window, WM_HOTKEY, wparam, LPARAM(0)),
+            }
+            return;
+        }
+        Command::Pause if open && !rules_window::is_browsing() => rules_window::close(true),
+        Command::Pause | Command::Quit => {}
+        _ if open => return,
+        _ => {}
+    }
+    match with_runtime(|rt| (rt.command(command), rt.is_paused())) {
+        Some((Flow::Quit, _)) => quit(),
+        Some((Flow::Continue, paused)) => {
+            if command == Command::Pause {
+                tray::set_paused(window, paused);
+            }
+        }
+        None => repost(window, WM_HOTKEY, wparam, LPARAM(0)),
+    }
+}
+
 /// Whether ktwm is paused, for the tray icon.
 fn paused() -> bool {
     with_runtime(|rt| rt.is_paused()).unwrap_or(false)
@@ -325,6 +367,12 @@ fn repost(window: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) {
 
 /// Restores every window, then ends the message loop.
 fn quit() {
+    QUITTING.set(true);
+    // Every rule change is saved already; its windows go with ktwm's. Left alone while its Open
+    // dialog is up (the dialog's loop ends on the quit message).
+    if !rules_window::is_browsing() {
+        rules_window::close(false);
+    }
     let restored = place::restore_all();
     eprintln!("ktwm: restored {restored} windows");
     // SAFETY: posts WM_QUIT to this thread's queue.

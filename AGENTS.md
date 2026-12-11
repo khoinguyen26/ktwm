@@ -16,10 +16,15 @@ adapted to Win32 and kept deliberately small.
   only: route an app's windows to a workspace, or float them. Rules match on executable and class,
   never on titles, and never override the ignore rules or `owned`. The built-in `REMOTE_APPS`
   list in `src/engine/classify.rs` stays at two apps, extended only after a discussion.
+- Rules window (`docs/design/rules-window.md`, accepted 2026-12-11): ktwm's own window, opened
+  from the tray or `Alt+Shift+S`, that shows workspaces as squares and adds, moves and removes app
+  rules in the config file, with the rest of the screen dimmed. It edits rules only, never shows
+  titles, and is the only UI besides the bar and the tray.
 - Out of scope for the MVP (do not add without discussing first): virtual-desktop integration, any
-  UI beyond the workspace bar (clicks, titles, widgets), animations, other settings in the config
-  file (hotkeys, gap, ratio, bar), rules that pick a monitor, mouse-drag reordering, a tray icon
-  beyond quit/pause, auto-update.
+  UI beyond the workspace bar and the rules window (clicks on the bar, titles, widgets),
+  animations, other settings in the config file or the rules window (hotkeys, gap, ratio, bar),
+  rules that pick a monitor, mouse-drag reordering, tray menu items beyond the rules window,
+  pause and quit, auto-update.
 - Status: pre-MVP. `docs/` describe the planned MVP; code must match them, and they must be updated
   in the same change when the behavior differs.
 
@@ -111,8 +116,10 @@ adapted to Win32 and kept deliberately small.
   go into logs, `ktwm list` output, `--dry-run` output, test fixtures, or bug reports; identify
   windows by HWND, process executable name, and class name.
 - No network access, no telemetry. The only state ktwm writes is the recovery file, which exists
-  only while windows are parked and never holds titles. It reads the user's config file and never
-  writes it.
+  only while windows are parked and never holds titles, and the user's config file, which it
+  writes only when the user changes a rule in the rules window: in place with `toml_edit`, keeping
+  every other line and comment, through a temporary file and a rename, and checked with the same
+  parser before it is written.
 - ktwm runs unelevated by default. Running as administrator to manage elevated windows is the
   user's explicit choice and must be documented, not automatic.
 
@@ -148,7 +155,8 @@ adapted to Win32 and kept deliberately small.
 - Errors: return `windows::core::Result` or a small error enum from `src/win32/`; log and skip a
   single bad window rather than aborting the loop.
 - Dependencies: `windows` (official Microsoft crate), plus `serde` and `toml` for the config file
-  (approved 2026-12-10). Ask before adding others; keep feature lists minimal.
+  (approved 2026-12-10) and `toml_edit` for the rules window (approved 2026-12-11). Ask before
+  adding others; keep feature lists minimal.
 
 ## Documentation Rules
 

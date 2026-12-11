@@ -62,11 +62,12 @@ src/
   cli.rs, list.rs  run flags; the `ktwm list` report
   alerts.rs        errors to act on, queued for a message box
   icon_res.rs      .ico to .res conversion, used by build.rs (tests only in the library)
-  config.rs        finding and reading the config file
-  engine/          platform-free, unit-tested: model and workspaces, layout, classify, app rules,
-                   commands, parking position and recovery-file format
+  config.rs        finding, reading and saving the config file
+  engine/          platform-free, unit-tested: model and workspaces, layout, classify, app rules
+                   and editing them, the rules window's layout, commands, parking position and
+                   recovery-file format
   win32/           all Win32 calls and unsafe: enumerate, facts, hooks, hotkeys, apply, park,
-                   restore, recovery file, bars, tray icon, message boxes
+                   restore, recovery file, bars, tray icon, message boxes, rules window
 ```
 
 ## Documentation Checks

@@ -17,6 +17,7 @@ Last updated: 2026-12-11.
 | A remote workspace (`Alt+Shift+0`) where Remote Desktop and Hyper-V sessions float | [remote-workspace.md](design/remote-workspace.md) |
 | App rules in `%APPDATA%\ktwm\config.toml`: route an app to a workspace, or float it | [rules.md](design/rules.md) |
 | Running without a console: `ktwmw.exe`, a tray icon (pause/resume, quit), message boxes for errors to act on | [tray.md](design/tray.md) |
+| The rules window (`Alt+Shift+S`, tray **App rules…**): workspaces as squares, `+` adds an app, `×` removes its rule, the screen dimmed behind it; edits the config file in place and applies changed rules to open windows on close | [rules-window.md](design/rules-window.md) |
 | Move and focus across monitors: `Alt+Shift+,` / `.` focus the monitor to the left / right, `Ctrl` added moves the focused window there | [monitors.md](design/monitors.md) |
 
 ## Hardening (2026-12-09 to 2026-12-11)
@@ -38,6 +39,9 @@ The core was live-tested against events nobody had tried with workspaces and the
 
 Live checks still owed by finished features:
 
+- The rules window ([rules-window.md](design/rules-window.md) › Live test): Browse for an app…,
+  a file with an error, two monitors at different scales, quit with it open. Adding, moving,
+  removing and applying rules on close passed on 2026-12-11.
 - Sign in with the Startup shortcut to `ktwmw.exe` ([tray.md](design/tray.md)).
 - App rules with the apps that motivated them, Teams (`ms-teams.exe`) and the new Outlook
   (`olk.exe`); the live runs used Notepad and Explorer in their place ([rules.md](design/rules.md)).
@@ -75,8 +79,10 @@ changes an invariant:
   for diagnostics, run `ktwm.exe` in a terminal.
 - **ktwm never creates its own startup entry**: the Startup-folder shortcut is documented, and the
   user makes it.
-- **Dependencies**: `windows`, `serde`, `toml`. The icon is compiled by `build.rs` without
-  `rc.exe` or a new crate. Ask before adding any other.
+- **ktwm writes the config file only from the rules window**, in place, keeping comments, and
+  only its `[[rules]]` tables.
+- **Dependencies**: `windows`, `serde`, `toml`, `toml_edit`. The icon is compiled by `build.rs`
+  without `rc.exe` or a new crate. Ask before adding any other.
 
 ## How work happens
 

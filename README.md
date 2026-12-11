@@ -20,6 +20,7 @@ with `Alt+Shift` hotkeys. When you pause or quit, every window goes back where i
 | `Alt+Shift+T` | Switch between the default layout and dwindle at every count |
 | `Alt+Shift+Space` | Float / tile the focused window |
 | `Alt+Shift+R` | Re-read the config file and re-tile now |
+| `Alt+Shift+S` | Open / close the [rules window](docs/configuration.md#the-rules-window): choose which app opens on which workspace |
 | `Alt+Shift+P` | Pause (restore windows) / resume |
 | `Alt+Shift+Q` | Quit (restore windows) |
 | `Alt+Shift+1`…`9` | Show workspace 1–9 on the focused monitor |
@@ -49,7 +50,7 @@ start ktwm with Windows, put a shortcut to `ktwmw.exe` in your Startup folder; s
 ## Docs
 
 - [Controls](docs/controls.md): hotkeys and CLI
-- [Configuration](docs/configuration.md): app rules in the config file
+- [Configuration](docs/configuration.md): app rules, in the rules window or the config file
 - [Compatibility](docs/compatibility.md): which windows are tiled, floated, or ignored
 - [Recovery](docs/recovery.md): getting windows back after a crash
 - [Known limitations](docs/limitations.md)

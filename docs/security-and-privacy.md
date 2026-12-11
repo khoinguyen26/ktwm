@@ -12,14 +12,16 @@ ktwm uses ordinary, documented Win32 APIs:
   never sees what you type.
 - **Reads your config file**, `%APPDATA%\ktwm\config.toml`, if it exists
   ([Configuration](configuration.md)). It holds what you wrote: executable and class names and
-  workspace numbers. ktwm never writes it.
+  workspace numbers. ktwm writes it only when you change a rule in the
+  [rules window](configuration.md#the-rules-window), and then changes only that rule.
 - **Writes**: window position and size (`SetWindowPos`, `SetWindowPlacement`; windows on hidden
   workspaces are moved off-screen), the foreground window (`SetForegroundWindow`), and the recovery
   file below. It sends no input or messages to other apps.
 - **Shows**: one bar per monitor with workspace numbers only (no titles, icons, or app names), a
-  tray icon whose tooltip and menu say only `ktwm`, pause or resume, and quit, and (without a
-  console) message boxes for errors you must act on, which name hotkeys and config-file lines,
-  never windows.
+  tray icon whose tooltip and menu say only `ktwm`, app rules, pause or resume, and quit, the
+  rules window (your rules, and the running apps by executable name and icon; never window
+  titles) with every monitor dimmed behind it, and (without a console) message boxes for errors
+  you must act on, which name hotkeys and config-file lines, never windows.
 
 ktwm does not inject code into other processes, use undocumented APIs, or need administrator
 rights.
@@ -27,7 +29,9 @@ rights.
 ## Data Handling
 
 - No network access and no telemetry.
-- One file written, and only while windows are parked on hidden workspaces:
+- Your config file is written only from the rules window, as described above; it never holds
+  window titles or handles.
+- One other file written, and only while windows are parked on hidden workspaces:
   `%LOCALAPPDATA%\ktwm\parked.tsv` ([Recovery](recovery.md)). It lists each parked window's HWND,
   process ID, executable name, class name, and original placement, never its title, and is deleted
   as soon as nothing is parked. Everything else, including workspace membership, is kept in memory

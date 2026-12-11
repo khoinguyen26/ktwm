@@ -15,13 +15,16 @@ ktwm is a minimal, pre-MVP tiling window manager:
   off-screen, so Windows still lists them. Activating one shows its workspace.
 - **A minimal bar**: the workspace bar shows numbers only. It cannot be clicked, hidden, moved,
   or restyled, and windows you maximize cover it.
-- **Only app rules are configurable**: the [config file](configuration.md) holds app rules
-  (open an app on a workspace, or float it). Hotkeys, the gap (8 px), the master ratio (50%), and
+- **Only app rules are configurable**: the [config file](configuration.md) and the rules window
+  hold app rules (open an app on a workspace, or float it). Hotkeys, the gap (8 px), the master ratio (50%), and
   the bar's size and colours are fixed at build time.
 - **App rules are simple**: they match an app by executable and window class, never by title, so
   Store apps (all `ApplicationFrameHost.exe`) cannot be told apart. A rule cannot pick a monitor:
-  the window goes to the workspace of the monitor it opens on. Rules are read at startup and on
-  `Alt+Shift+R`, not when the file changes.
+  the window goes to the workspace of the monitor it opens on. Rules are read at startup, on
+  `Alt+Shift+R` and when the rules window closes, not when the file changes.
+- **The rules window is mouse-only**: `Esc` closes it, but there is no Tab navigation and no
+  screen-reader support. It adds and removes rules; a rule's `class` and `windows = "first"` are
+  set in the file. Apps opened after the window opened are not in its list until you reopen it.
 - **Classification is heuristic** ([Compatibility](compatibility.md)): a wrongly tiled app can be
   floated by hand with `Alt+Shift+Space`, or every time with a `float` rule. Built in, ktwm knows
   only Remote Desktop (`mstsc.exe`) and Hyper-V VM Connection (`vmconnect.exe`) by name; they go

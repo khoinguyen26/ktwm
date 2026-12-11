@@ -21,7 +21,7 @@ pub enum MenuItem {
     Separator,
 }
 
-/// The tray menu: pause or resume, then quit.
+/// The tray menu: the rules window, pause or resume, then quit.
 #[must_use]
 pub fn menu(paused: bool) -> Vec<MenuItem> {
     let item = |command, text: &str| {
@@ -36,6 +36,7 @@ pub fn menu(paused: bool) -> Vec<MenuItem> {
         MenuItem::Command { command, label }
     };
     vec![
+        item(Command::RulesWindow, "App rules…"),
         item(Command::Pause, if paused { "Resume" } else { "Pause" }),
         MenuItem::Separator,
         item(Command::Quit, "Quit"),
@@ -58,10 +59,15 @@ mod tests {
     }
 
     #[test]
-    fn the_menu_offers_pause_then_quit_with_their_hotkeys() {
+    fn the_menu_offers_the_rules_window_pause_then_quit_with_their_hotkeys() {
         assert_eq!(
             labels(&menu(false)),
-            ["Pause\tAlt+Shift+P", "-", "Quit\tAlt+Shift+Q"]
+            [
+                "App rules…\tAlt+Shift+S",
+                "Pause\tAlt+Shift+P",
+                "-",
+                "Quit\tAlt+Shift+Q"
+            ]
         );
     }
 
@@ -70,10 +76,15 @@ mod tests {
         let items = menu(true);
         assert_eq!(
             labels(&items),
-            ["Resume\tAlt+Shift+P", "-", "Quit\tAlt+Shift+Q"]
+            [
+                "App rules…\tAlt+Shift+S",
+                "Resume\tAlt+Shift+P",
+                "-",
+                "Quit\tAlt+Shift+Q"
+            ]
         );
         assert!(matches!(
-            items.first(),
+            items.get(1),
             Some(MenuItem::Command {
                 command: Command::Pause,
                 ..

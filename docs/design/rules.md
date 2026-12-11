@@ -16,7 +16,8 @@ Not in scope:
 - choosing the monitor in a rule (still deferred: it needs a stable name for a monitor;
   [monitors.md](monitors.md#rules-that-name-a-monitor));
 - matching on window titles (see [Privacy](#safety-and-privacy));
-- a settings window, or any UI beyond the workspace bar;
+- a settings window, or any UI beyond the workspace bar (later accepted as the
+  [rules window](rules-window.md), 2026-12-11);
 - watching the file for changes (it is read at startup and on `Alt+Shift+R`);
 - other settings in the file (hotkeys, gap, master ratio, bar). The file format leaves room for
   them, but each needs its own discussion.
@@ -191,7 +192,8 @@ The live test found two more cases, both handled now:
 - **Titles:** rules never match on titles. A title rule would write titles (document names, e-mail
   subjects) into a file, and ktwm keeps titles in memory only (`AGENTS.md` › Privacy). The
   executable and class are enough to pick an app's main window in the cases above.
-- **ktwm only reads the config file.** It holds what the user wrote: executable and class names
+- **ktwm only reads the config file.** (Until the [rules window](rules-window.md), which edits
+  its rules in place.) It holds what the user wrote: executable and class names
   and workspace numbers.
 - **Moves:** rules do not add any new kind of move. A routed window is tiled or parked exactly as
   if the user had moved it with `Ctrl+Alt+Shift+N`; parking writes the recovery file first, as
