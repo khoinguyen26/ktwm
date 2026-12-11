@@ -118,7 +118,8 @@ Embedding it needs a resource compiled into the binaries. Options:
 - **`include_bytes!` and `CreateIconFromResourceEx`** at runtime: no build step, but only the
   tray gets the icon; the executables keep the generic one.
 
-`build.rs` includes `src/icon_res.rs` (`#[path]`), which the library compiles only for its
+`build.rs` includes `src/icon_res.rs` (`#[path]`; since renamed `src/res.rs`, which also writes
+version information: [release.md](release.md)), which the library compiles only for its
 tests; it writes `ktwm.res` to `OUT_DIR` for MSVC targets and does nothing elsewhere, so the engine
 still builds anywhere.
 

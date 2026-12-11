@@ -9,10 +9,10 @@ pub mod alerts;
 pub mod cli;
 pub mod config;
 pub mod engine;
+pub mod list;
 /// Used by `build.rs`; compiled here only for its tests.
 #[cfg(test)]
-mod icon_res;
-pub mod list;
+mod res;
 #[cfg(windows)]
 #[allow(unsafe_code)]
 pub mod win32;

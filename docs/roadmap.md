@@ -18,6 +18,7 @@ Last updated: 2026-12-11.
 | App rules in `%APPDATA%\ktwm\config.toml`: route an app to a workspace, or float it | [rules.md](design/rules.md) |
 | Running without a console: `ktwm.exe`, a tray icon (pause/resume, quit), message boxes for errors to act on | [tray.md](design/tray.md) |
 | The rules window (`Alt+Shift+S`, tray **App rules…**): workspaces as squares, `+` adds an app, `×` removes its rule, the screen dimmed behind it; edits the config file in place and applies changed rules to open windows on close | [rules-window.md](design/rules-window.md) |
+| Releases: a version tag builds a draft GitHub release with `ktwm.exe`, `ktwm-cli.exe` and `SHA256SUMS.txt`; the C runtime is linked in, and each exe carries version info | [release.md](design/release.md) |
 | Move and focus across monitors: `Alt+Shift+,` / `.` focus the monitor to the left / right, `Ctrl` added moves the focused window there | [monitors.md](design/monitors.md) |
 
 ## Hardening (2026-12-09 to 2026-12-11)
@@ -52,6 +53,9 @@ Live checks still owed by finished features:
   (`olk.exe`); the live runs used Notepad and Explorer in their place ([rules.md](design/rules.md)).
 - Remote sessions parked from a secondary monitor ([remote-workspace.md](design/remote-workspace.md)).
 - The Remote Desktop hardening run above.
+- The first release ([release.md](design/release.md) › Testing): the workflow on a real tag, and
+  `ktwm.exe` from the draft on a clean Windows 11 (Windows Sandbox). Make the repository public
+  before publishing; apply to SignPath for signing after that.
 - The icon has no 20 or 40 px image, so the tray icon at 125% is scaled down from 24 px; adding
   them is a file swap in `assets/ktwm.ico`.
 

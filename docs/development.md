@@ -54,14 +54,16 @@ from. Follow the `live-window-test` skill (`.claude/skills/live-window-test/SKIL
 ## Project Layout
 
 ```text
-build.rs           puts assets/ktwm.ico into both executables as their icon
+build.rs           puts the icon and version info into each executable (src/res.rs)
 assets/ktwm.ico    the app and tray icon
+.cargo/config.toml links the C runtime in (no Visual C++ redistributable needed)
+.github/workflows/ release.yml: builds a draft GitHub release from a version tag
 src/
   main.rs          `ktwm.exe`: the window manager without a console
   bin/ktwm-cli.rs  `ktwm-cli.exe`: CLI parsing (run, list, config, recover)
   cli.rs, list.rs  run flags; the `ktwm-cli list` report
   alerts.rs        errors to act on, queued for a message box
-  icon_res.rs      .ico to .res conversion, used by build.rs (tests only in the library)
+  res.rs           the .res file (icon, version info), used by build.rs (tests only in the library)
   config.rs        finding, reading and saving the config file
   engine/          platform-free, unit-tested: model and workspaces, layout, classify, app rules
                    and editing them, the rules window's layout, commands, parking position and
@@ -69,6 +71,29 @@ src/
   win32/           all Win32 calls and unsafe: enumerate, facts, hooks, hotkeys, apply, park,
                    restore, recovery file, bars, tray icon, message boxes, rules window
 ```
+
+## Releasing
+
+Releases are built by `.github/workflows/release.yml`, never on a PC: a local build carries your
+own paths ([release.md](design/release.md)).
+
+1. On a branch, set `version` in `Cargo.toml` (and `Cargo.lock`, which `cargo build` updates),
+   run `scripts/check.ps1`, and merge.
+2. Tag the merge on `main` and push the tag:
+
+   ```powershell
+   git tag v0.1.0
+   git push origin v0.1.0
+   ```
+
+3. The workflow checks that the tag matches `Cargo.toml`, runs `scripts/check.ps1`, builds, and
+   creates a **draft** release with `ktwm.exe`, `ktwm-cli.exe` and `SHA256SUMS.txt` (a
+   pre-release while the version starts with `0.`).
+4. Open the draft on GitHub, download `ktwm.exe` and check it runs, write the notes (what changed
+   for users, any step they must take), and publish.
+
+If the workflow fails or the draft is wrong, delete the draft and the tag (`git push origin
+:refs/tags/v0.1.0`, `git tag -d v0.1.0`), fix it on a branch, and tag again.
 
 ## Documentation Checks
 
