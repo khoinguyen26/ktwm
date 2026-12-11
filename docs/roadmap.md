@@ -43,8 +43,8 @@ Live checks still owed by finished features:
   a file with an error, two monitors at different scales, quit with it open. Adding, moving,
   removing and applying rules on close passed on 2026-12-11.
 - The clickable bar ([clickable-bar.md](design/clickable-bar.md) › Live test): clicking the
-  second monitor's bar while focus is on the first, and the hover and press states. Clicks,
-  focus after a click, slide-off and clicking the shown workspace passed on 2026-12-11.
+  second monitor's bar while focus is on the first. Clicks, focus after a click, slide-off,
+  clicking the shown workspace, and the hover and press states passed on 2026-12-11.
 - Sign in with the Startup shortcut to `ktwmw.exe` ([tray.md](design/tray.md)).
 - App rules with the apps that motivated them, Teams (`ms-teams.exe`) and the new Outlook
   (`olk.exe`); the live runs used Notepad and Explorer in their place ([rules.md](design/rules.md)).
