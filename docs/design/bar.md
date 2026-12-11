@@ -10,7 +10,7 @@ See at a glance which workspace each monitor shows and which other workspaces ho
 without pressing a key or reading the console. Today the only signal is the console line
 `monitor M shows workspace N`.
 
-Not in scope: clicking the bar, window titles or app icons, a clock or other widgets, a tray icon,
+Not in scope: clicking the bar (added later: `clickable-bar.md`), window titles or app icons, a clock or other widgets, a tray icon,
 colours or size from a config file, a hotkey to hide the bar, animations.
 
 ## What other tiling managers do
@@ -61,7 +61,8 @@ start one gap below it.
 - Fixed colours: a dark background (`#202020`) with a grey bottom line (`#505050`), grey numbers
   (`#A0A0A0`), and the shown workspace in white on a lighter grey (`#484848`). An earlier blue
   block was replaced by the grey after the live test. Font: Segoe UI semibold, 9 pt, scaled with
-  DPI. No config file, so these are constants like the gap and the ratio.
+  DPI. No config file, so these are constants like the gap and the ratio. Hover and press
+  blocks (`#333333`, `#3C3C3C`) came with the clickable bar (`clickable-bar.md`).
 - Numbers only, and the fixed label `RDP` for the remote workspace (`remote-workspace.md`), in a
   cell two squares wide: no titles, consistent with the privacy rules.
 
@@ -99,7 +100,8 @@ intent wins, and the bar is only a display.
 
 - A `WS_POPUP` window of ktwm's own class `ktwm-bar`, with `WS_EX_TOOLWINDOW` (no taskbar button,
   not in `Alt+Tab`) and `WS_EX_NOACTIVATE` (clicking it never takes focus; `WM_MOUSEACTIVATE`
-  returns `MA_NOACTIVATE`). Clicks do nothing.
+  returns `MA_NOACTIVATE`). Clicks did nothing at first; a left click on a label now shows that
+  workspace (`clickable-bar.md`).
 - **Not topmost.** Full-screen apps, maximized windows and floating windows can cover it. Nothing
   tiled can.
 - Shown with `SW_SHOWNOACTIVATE`; moved with `SetWindowPos(..., SWP_NOACTIVATE | SWP_NOZORDER)`.
@@ -182,6 +184,8 @@ marked accepted.
 1. A bar docked edge to edge across the top of each monitor's work area, reserved by ktwm's own
    layout, not a Windows AppBar.
 2. It shows the shown workspace and those holding windows; empty ones are left out.
-3. Display only: clicks do nothing and never take focus.
+3. Display only: clicks do nothing and never take focus. Replaced on 2026-12-11 by
+   `clickable-bar.md`: a left click on a label shows that workspace; the bar still never takes
+   focus.
 4. Inside the `ktwm` process, painted with GDI; no new dependencies.
 5. Fixed dark colours; following Windows' light/dark mode and accent colour can come later.

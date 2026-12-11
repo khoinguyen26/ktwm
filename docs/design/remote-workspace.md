@@ -12,7 +12,7 @@ design gives them a place of their own: a separate workspace on each monitor whe
 resizes them, but which still hides and shows them like any other workspace.
 
 Not in scope: other remote clients (Windows App / `msrdc.exe`, VMware, VirtualBox, VNC), a list of
-apps the user can edit, a config file, naming the other workspaces, and clicking the bar.
+apps the user can edit, a config file, naming the other workspaces, and clicking the bar (added later: `clickable-bar.md`).
 
 ## The problem
 

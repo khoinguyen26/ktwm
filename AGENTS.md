@@ -9,7 +9,8 @@ adapted to Win32 and kept deliberately small.
 
 - Goal: tile the normal app windows on each monitor (dwindle up to three, a two-row grid from
   four, or dwindle at every count on `Alt+Shift+T`), with nine workspaces per monitor shown on a
-  display-only bar (`docs/design/bar.md`), plus a remote workspace where Remote Desktop and
+  bar where a left click on a number shows that workspace (`docs/design/bar.md`,
+  `docs/design/clickable-bar.md`), plus a remote workspace where Remote Desktop and
   Hyper-V sessions float (`docs/design/remote-workspace.md`), driven by hotkeys, and always give
   windows back on pause, quit, or after a crash. Nothing more until that is solid.
 - App rules: the config file (`docs/configuration.md`, `docs/design/rules.md`) holds app rules
@@ -21,7 +22,7 @@ adapted to Win32 and kept deliberately small.
   rules in the config file, with the rest of the screen dimmed. It edits rules only, never shows
   titles, and is the only UI besides the bar and the tray.
 - Out of scope for the MVP (do not add without discussing first): virtual-desktop integration, any
-  UI beyond the workspace bar and the rules window (clicks on the bar, titles, widgets),
+  UI beyond the workspace bar and the rules window (other clicks on the bar, titles, widgets),
   animations, other settings in the config file or the rules window (hotkeys, gap, ratio, bar),
   rules that pick a monitor, mouse-drag reordering, tray menu items beyond the rules window,
   pause and quit, auto-update.
