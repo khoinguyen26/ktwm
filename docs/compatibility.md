@@ -1,6 +1,7 @@
 # Compatibility
 
-ktwm targets Windows 11 (x64). It may also work on Windows 10 1809+ but is not tested there. It
+ktwm targets Windows 11 (x64). It may also work on Windows 10 1809+ but is not tested there. The
+release files are x64 only, and need no Visual C++ runtime: the C runtime is linked in. It
 runs as a normal unelevated desktop process and declares per-monitor DPI awareness (v2), so every
 coordinate it reads and writes is in physical pixels.
 

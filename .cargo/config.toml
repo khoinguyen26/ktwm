@@ -1,0 +1,5 @@
+# Link the C runtime into the executables, so they run on a Windows without the Visual C++
+# redistributable (`VCRUNTIME140.dll`); docs/design/release.md › The exe must run on a clean
+# Windows 11. Debug builds and tests use it too, so they match what users run.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

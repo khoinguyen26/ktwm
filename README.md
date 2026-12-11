@@ -35,7 +35,31 @@ again (or `ktwm-cli recover`) brings back windows parked on hidden workspaces.
 To open an app on a workspace every time (Teams on 8, Outlook on 9) or keep it from tiling, add a
 rule to `%APPDATA%\ktwm\config.toml`; see [docs/configuration.md](docs/configuration.md).
 
-## Build and run
+## Install
+
+ktwm is one file and installs nothing. It needs Windows 11 on x64.
+
+1. Download `ktwm.exe` from the [latest release](https://github.com/khoinguyen26/ktwm/releases).
+2. Put it in a folder of its own, such as `%LOCALAPPDATA%\Programs\ktwm\`.
+3. Quit any other window manager (komorebi, GlazeWM, PowerToys FancyZones), then run `ktwm.exe`.
+   Your windows tile, and an icon in the notification area pauses or quits ktwm.
+
+The first time, Windows may say "Windows protected your PC": the file is not signed yet. Choose
+**More info**, then **Run anyway**. To check the download, compare
+`Get-FileHash ktwm.exe` with the release's `SHA256SUMS.txt`.
+
+To start ktwm with Windows, put a shortcut to `ktwm.exe` in your Startup folder once the file is
+in its final place (moving it later breaks the shortcut); see
+[Start with Windows](docs/controls.md#start-with-windows).
+
+- **Update**: quit ktwm (`Alt+Shift+Q`), replace `ktwm.exe` with the new one, and run it again.
+- **Remove**: quit ktwm, delete the shortcut and `ktwm.exe`, then the `%APPDATA%\ktwm` folder (your
+  app rules, if you made any) and `%LOCALAPPDATA%\ktwm` (only there while windows are parked).
+  ktwm leaves no registry keys and no service.
+- **Troubleshooting**: `ktwm-cli.exe`, also on the release page, is the command line: run it in a
+  terminal to see what ktwm does, or `ktwm-cli list` to see how each window is classified.
+
+## Build from source
 
 ```powershell
 cargo build --release

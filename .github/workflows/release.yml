@@ -1,0 +1,72 @@
+# Builds a release when a version tag (v0.1.0) is pushed, and leaves it as a draft for the
+# maintainer to read, write notes for and publish (docs/design/release.md, docs/development.md ›
+# Releasing).
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write # create the draft release; nothing else
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned toolchain
+        run: rustup toolchain install # reads rust-toolchain.toml
+
+      - name: The tag matches Cargo.toml
+        id: version
+        run: |
+          $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
+          if ("v$version" -ne $env:GITHUB_REF_NAME) {
+            throw "tag $env:GITHUB_REF_NAME does not match Cargo.toml's version $version"
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Check
+        run: ./scripts/check.ps1
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Gather the files
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          foreach ($exe in 'ktwm.exe', 'ktwm-cli.exe') {
+            $bytes = [IO.File]::ReadAllBytes("target/release/$exe")
+            # The C runtime is linked in (.cargo/config.toml): the exe must not need the
+            # Visual C++ redistributable.
+            if ([Text.Encoding]::ASCII.GetString($bytes) -match 'VCRUNTIME140') {
+              throw "$exe imports VCRUNTIME140.dll"
+            }
+            $info = (Get-Item "target/release/$exe").VersionInfo
+            if ($info.ProductVersion -ne '${{ steps.version.outputs.version }}') {
+              throw "$exe carries version $($info.ProductVersion)"
+            }
+            Copy-Item "target/release/$exe" dist/
+          }
+          Get-ChildItem dist -Filter *.exe | Sort-Object Name | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          } | Set-Content dist/SHA256SUMS.txt -Encoding ascii
+          Get-Content dist/SHA256SUMS.txt
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $flags = @('--draft', '--verify-tag', '--title', "ktwm $version")
+          # 0.x versions are pre-releases while ktwm is pre-MVP (AGENTS.md › Scope).
+          if ($version.StartsWith('0.')) { $flags += '--prerelease' }
+          gh release create $env:GITHUB_REF_NAME dist/ktwm.exe dist/ktwm-cli.exe dist/SHA256SUMS.txt @flags --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed ($LASTEXITCODE)" }

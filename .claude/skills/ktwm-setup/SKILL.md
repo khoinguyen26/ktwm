@@ -6,10 +6,19 @@ description: Build, install, run at startup, use, troubleshoot, or uninstall the
 # ktwm setup
 
 ktwm is a small tiling window manager for Windows 11: a dwindle layout per monitor (each new window
-takes half of the last tile; a two-row grid from four windows), driven by `Alt+Shift` hotkeys, restoring every window on pause or quit. It is built from source and has no
-installer. An optional config file holds app rules (`docs/configuration.md`).
+takes half of the last tile; a two-row grid from four windows), driven by `Alt+Shift` hotkeys, restoring every window on pause or quit. It has no
+installer: download `ktwm.exe` (and, for troubleshooting, `ktwm-cli.exe`) from the GitHub
+release page, or build from source. An optional config file holds app rules
+(`docs/configuration.md`).
 
-## Build
+## Download
+
+From https://github.com/khoinguyen26/ktwm/releases: `ktwm.exe` (and `ktwm-cli.exe` for
+troubleshooting) into a folder of its own, such as `$env:LOCALAPPDATA\Programs\ktwm\`. The files
+are unsigned, so SmartScreen warns the first time (More info › Run anyway); `SHA256SUMS.txt` on
+the release checks the download (`Get-FileHash`). No Visual C++ runtime is needed.
+
+## Build from source
 
 Requires Rust (rustup) with the MSVC toolchain and Visual Studio Build Tools (C++ workload).
 

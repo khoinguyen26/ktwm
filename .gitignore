@@ -3,5 +3,5 @@
 # live-test scratch output
 ktwm-before.txt
 ktwm-after.txt
-# written by the kal-core git hook
+# written by a local git hook
 .claude/git-guard.log
