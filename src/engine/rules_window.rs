@@ -12,27 +12,33 @@ use super::rules::edit::Target;
 use super::rules::{Action, ClassPattern, Rule, RuleId, Rules};
 use super::workspace::Workspace;
 
-/// A square's side at 100% scaling: small enough that the whole window fits a 1080p screen at
-/// 150% (about 690 px of work area height).
+/// A workspace square's side at 100% scaling.
 const SQUARE: i32 = 132;
 
-/// The window's size at 100% scaling: three squares across; three rows of them, a gap and the
-/// "Other" label, and one more row.
-pub const SIZE: Size = Size::new(
-    2 * 20 + 3 * SQUARE + 2 * 12,
-    48 + 4 * SQUARE + 2 * 12 + 40 + 40,
+/// Workspace squares in a row: 1 to 5, then 6 to 9.
+const PER_ROW: i32 = 5;
+
+/// The most lines of apps the remote workspace's and never tile's rows grow to, as apps are
+/// added; more are counted. With none, a row is only as tall as its title and `+`.
+const WIDE_LINES: i32 = 2;
+
+/// The window's largest size at 100% scaling ([`size`]): five squares across; two rows of them,
+/// a gap and the "Other" label, and the two wide rows at [`WIDE_LINES`] lines of apps.
+const MAX_SIZE: Size = Size::new(
+    2 * 20 + PER_ROW * SQUARE + (PER_ROW - 1) * 12,
+    48 + 2 * SQUARE + 12 + 40 + 2 * (36 + WIDE_LINES * 26 + (WIDE_LINES - 1) * 4 + 8) + 12 + 40,
 );
 
 // The whole window fits a 1080p screen at 150%: 1080 px minus a 48 px taskbar is 688 px of work
 // area at 96 DPI, and 1920 px is 1280.
-const _: () = assert!(SIZE.h <= 688 && SIZE.w <= 1280);
+const _: () = assert!(MAX_SIZE.h <= 688 && MAX_SIZE.w <= 1280);
 
 /// Every Store app's window belongs to this executable, so a rule for it would catch them all
 /// (`docs/compatibility.md` › Known app behaviors): the app list leaves it out.
 pub const STORE_HOST: &str = "ApplicationFrameHost.exe";
 
-/// The squares in order: workspaces 1 to 9 (three rows of three), then the remote workspace and
-/// never tile.
+/// The squares in order: workspaces 1 to 9 (a row of five, then four), then the remote workspace
+/// and never tile.
 #[must_use]
 pub fn targets() -> Vec<Target> {
     Workspace::all()
@@ -294,7 +300,55 @@ impl Metrics {
     }
 }
 
-/// The elements of the window at `size` (client pixels) and `dpi`, back to front.
+/// The window's client size at `dpi`: the remote workspace's and never tile's rows grow with the
+/// apps they hold, up to [`WIDE_LINES`] lines, so the window is as short as its rules allow.
+#[must_use]
+pub fn size(view: &View, dpi: u32) -> Size {
+    let m = Metrics::new(dpi);
+    let (remote, float) = wide_heights(&view.content, &m);
+    Size::new(
+        2 * m.margin + wide_width(&m),
+        m.title + 2 * m.square + m.gap + m.section + m.label + remote + m.gap + float + m.footer,
+    )
+}
+
+/// The width of the remote workspace's and never tile's rows: the first row of workspaces.
+fn wide_width(m: &Metrics) -> i32 {
+    PER_ROW * (m.square + m.gap) - m.gap
+}
+
+/// The heights of the remote workspace's and never tile's rows for the apps they hold.
+fn wide_heights(content: &Content, m: &Metrics) -> (i32, i32) {
+    let height = |target| {
+        let count = match content {
+            Content::Rules(rules) => chips(rules, target).len(),
+            Content::Error(_) => 0,
+        };
+        let (cols, _) = columns(wide_width(m), m);
+        let count = i32::try_from(count).unwrap_or(i32::MAX);
+        match count.saturating_add(cols - 1) / cols {
+            0 => 2 * m.pad + m.button,
+            lines => {
+                let lines = lines.min(WIDE_LINES);
+                m.header + lines * m.chip + (lines - 1) * m.chip_gap + m.pad
+            }
+        }
+    };
+    (
+        height(Target::Workspace(Workspace::REMOTE)),
+        height(Target::Float),
+    )
+}
+
+/// How many chips fit side by side in a box `width` wide, and each one's width: one in a
+/// workspace square, several in a wide row, each at least as wide as a square's.
+fn columns(width: i32, m: &Metrics) -> (i32, i32) {
+    let inner = width - 2 * m.pad;
+    let cols = ((inner + m.pad) / (m.square - m.pad)).max(1);
+    (cols, (inner - (cols - 1) * m.pad) / cols)
+}
+
+/// The elements of the window at `size` (client pixels, from [`size`]) and `dpi`, back to front.
 #[must_use]
 pub fn layout(view: &View, size: Size, dpi: u32) -> Vec<Element> {
     let m = Metrics::new(dpi);
@@ -337,12 +391,12 @@ pub fn layout(view: &View, size: Size, dpi: u32) -> Vec<Element> {
         (Content::Error(error), _) => push(body, Part::Error(error.clone())),
         (Content::Rules(_), Some(picker)) => picker_elements(picker, body, &m, &mut push),
         (Content::Rules(rules), None) => {
-            let workspaces = 3 * m.square + 2 * m.gap;
+            let workspaces = 2 * m.square + m.gap;
             push(
                 Rect::new(body.x, body.y + workspaces + m.section, body.w, m.label),
                 Part::SectionLabel("Other".into()),
             );
-            for (target, rect) in squares(body, &m) {
+            for (target, rect) in squares(body, wide_heights(&view.content, &m), &m) {
                 square(rules, target, rect, &m, &mut push);
             }
         }
@@ -350,20 +404,26 @@ pub fn layout(view: &View, size: Size, dpi: u32) -> Vec<Element> {
     out
 }
 
-/// Each square's rect in `body`, all the same size: workspaces 1 to 9 in three rows of three,
-/// then, below a gap and the "Other" label, the remote workspace and never tile.
-fn squares(body: Rect, m: &Metrics) -> Vec<(Target, Rect)> {
+/// Each square's rect in `body`: workspaces 1 to 9 as equal squares, five in the first row and
+/// four in the second; then, below a gap and the "Other" label, the remote workspace and never
+/// tile, each a row as wide as the first and `heights` tall.
+fn squares(body: Rect, heights: (i32, i32), m: &Metrics) -> Vec<(Target, Rect)> {
     let step = m.square + m.gap;
-    let other = body.y + 3 * m.square + 2 * m.gap + m.section + m.label;
-    let at = |c: i32, y: i32| Rect::new(body.x + c * step, y, m.square, m.square);
+    let other = body.y + 2 * m.square + m.gap + m.section + m.label;
+    let wide = |y: i32, h: i32| Rect::new(body.x, y, wide_width(m), h);
     targets()
         .into_iter()
         .zip(0..)
         .map(|(target, i)| {
             let rect = match target {
-                Target::Workspace(w) if w.is_remote() => at(0, other),
-                Target::Float => at(1, other),
-                _ => at(i % 3, body.y + (i / 3) * step),
+                Target::Workspace(w) if w.is_remote() => wide(other, heights.0),
+                Target::Float => wide(other + heights.0 + m.gap, heights.1),
+                _ => Rect::new(
+                    body.x + (i % PER_ROW) * step,
+                    body.y + (i / PER_ROW) * step,
+                    m.square,
+                    m.square,
+                ),
             };
             (target, rect)
         })
@@ -396,19 +456,28 @@ fn square(
         ),
         Part::Add(target),
     );
+    // Chips fill the box left to right, then down.
     let top = rect.y + m.header;
-    let step = m.chip + m.chip_gap;
-    let fit = usize::try_from((rect.bottom() - m.pad - top + m.chip_gap) / step).unwrap_or(0);
+    let (cols, width) = columns(rect.w, m);
+    let lines = (rect.bottom() - m.pad - top + m.chip_gap) / (m.chip + m.chip_gap);
+    let fit = usize::try_from(lines * cols).unwrap_or(0);
     let all = chips(rules, target);
     let shown = if all.len() > fit {
         fit.saturating_sub(1)
     } else {
         all.len()
     };
-    let mut y = top;
-    for chip in all.iter().take(shown) {
-        let r = Rect::new(rect.x + m.pad, y, rect.w - 2 * m.pad, m.chip);
-        let rule = chip.rule;
+    let slot = |i: usize| {
+        let i = i32::try_from(i).unwrap_or(0);
+        Rect::new(
+            rect.x + m.pad + (i % cols) * (width + m.pad),
+            top + (i / cols) * (m.chip + m.chip_gap),
+            width,
+            m.chip,
+        )
+    };
+    for (i, chip) in all.iter().take(shown).enumerate() {
+        let r = slot(i);
         push(r, Part::Chip(chip.clone()));
         push(
             Rect::new(
@@ -417,13 +486,12 @@ fn square(
                 m.remove,
                 m.remove,
             ),
-            Part::Remove(rule),
+            Part::Remove(chip.rule),
         );
-        y += step;
     }
     if shown < all.len() && fit > 0 {
         push(
-            Rect::new(rect.x + m.pad, y, rect.w - 2 * m.pad, m.chip),
+            slot(shown),
             Part::More(format!("+{} more", all.len() - shown)),
         );
     }
@@ -514,11 +582,11 @@ pub fn hit(elements: &[Element], x: i32, y: i32) -> Option<&Element> {
 #[cfg(test)]
 mod tests {
     use super::{
-        App, Content, Part, Picker, SIZE, STORE_HOST, View, apps, chips, hit, layout, max_scroll,
-        targets,
+        App, Content, Element, MAX_SIZE, Part, Picker, STORE_HOST, View, apps, chips, hit, layout,
+        max_scroll, size, targets,
     };
     use crate::engine::bar::scale;
-    use crate::engine::geometry::{Rect, Size};
+    use crate::engine::geometry::Rect;
     use crate::engine::rules::edit::Target;
     use crate::engine::rules::{RuleId, Rules};
     use crate::engine::workspace::Workspace;
@@ -540,8 +608,9 @@ mod tests {
         }
     }
 
-    fn size(dpi: u32) -> Size {
-        Size::new(scale(SIZE.w, dpi), scale(SIZE.h, dpi))
+    /// The elements at the size the window takes for `v`.
+    fn laid_out(v: &View, dpi: u32) -> Vec<Element> {
+        layout(v, size(v, dpi), dpi)
     }
 
     const RULES: &str = "\
@@ -604,10 +673,11 @@ mod tests {
     }
 
     #[test]
-    fn eleven_squares_fit_side_by_side_inside_the_window_at_any_scale() {
+    fn eleven_squares_fit_inside_the_window_without_overlap_at_any_scale() {
         for dpi in [96, 120, 144, 192] {
-            let size = size(dpi);
-            let elements = layout(&view(rules(RULES)), size, dpi);
+            let v = view(rules(RULES));
+            let size = size(&v, dpi);
+            let elements = layout(&v, size, dpi);
             let squares: Vec<Rect> = elements
                 .iter()
                 .filter(|e| matches!(e.part, Part::Square(_)))
@@ -628,9 +698,9 @@ mod tests {
     }
 
     #[test]
-    fn squares_are_equal_and_the_other_section_stands_apart() {
-        for dpi in [96, 144] {
-            let elements = layout(&view(rules(RULES)), size(dpi), dpi);
+    fn workspaces_fill_two_rows_and_the_other_rows_span_them() {
+        for dpi in [96, 120, 144, 192] {
+            let elements = laid_out(&view(rules(RULES)), dpi);
             let square = |t: Target| {
                 elements
                     .iter()
@@ -640,23 +710,115 @@ mod tests {
             };
             let one = square(n(1));
             assert_eq!(one.w, one.h, "{dpi}: a true square");
-            for t in targets() {
-                let r = square(t);
-                assert_eq!((r.w, r.h), (one.w, one.h), "{dpi}: {t:?}");
+            for number in 1..=9 {
+                let r = square(n(number));
+                assert_eq!((r.w, r.h), (one.w, one.h), "{dpi}: {number}");
+                let row = if number <= 5 { one.y } else { square(n(6)).y };
+                assert_eq!(r.y, row, "{dpi}: {number} in its row");
             }
-            let seven = square(n(7));
+            assert_eq!(square(n(6)).x, one.x, "{dpi}: 6 under 1");
+            assert!(square(n(6)).y > one.bottom());
+            let five = square(n(5));
             let remote = square(Target::Workspace(Workspace::REMOTE));
+            let never = square(Target::Float);
+            for wide in [remote, never] {
+                assert_eq!((wide.x, wide.right()), (one.x, five.right()), "{dpi}");
+                assert!(wide.h < one.h, "{dpi}: shorter than a square");
+            }
+            assert!(never.y > remote.bottom(), "{dpi}: never tile below remote");
             let label = elements
                 .iter()
                 .find(|e| e.part == Part::SectionLabel("Other".into()))
                 .map(|e| e.rect)
                 .unwrap_or_else(|| panic!("no label"));
-            let row_gap = square(n(4)).y - one.bottom();
-            assert!(label.y - seven.bottom() > row_gap, "{dpi}: a wider gap");
+            let row_gap = square(n(6)).y - one.bottom();
+            assert!(
+                label.y - square(n(6)).bottom() > row_gap,
+                "{dpi}: a wider gap"
+            );
             assert!(label.bottom() <= remote.y, "{dpi}: the label is above");
-            assert_eq!(remote.x, seven.x);
-            assert_eq!(square(Target::Float).x, square(n(8)).x);
         }
+    }
+
+    #[test]
+    fn the_other_rows_grow_a_line_at_a_time_as_apps_are_added() {
+        let with = |remote: usize, float: usize| {
+            let text: String = (0..remote)
+                .map(|i| format!("[[rules]]\nexe = \"r{i}.exe\"\nworkspace = \"RDP\"\n"))
+                .chain((0..float).map(|i| format!("[[rules]]\nexe = \"f{i}.exe\"\nfloat = true\n")))
+                .collect();
+            view(rules(&text))
+        };
+        let height = |v: &View, t: Target| {
+            laid_out(v, 96)
+                .into_iter()
+                .find(|e| e.part == Part::Square(t))
+                .map_or(0, |e| e.rect.h)
+        };
+        let empty = with(0, 0);
+        let title_only = height(&empty, Target::Float);
+        let add = elements_of(&empty, Part::Add(Target::Float));
+        assert!(title_only < 2 * add.h, "only the title and +: {title_only}");
+        let h = |v: &View| size(v, 96).h;
+        let one = with(0, 1);
+        let line = h(&one) - h(&empty);
+        assert!(line > 0, "an app adds a line");
+        assert_eq!(h(&with(0, 5)), h(&one), "five apps share a line");
+        assert_eq!(h(&with(0, 6)), h(&one) + 30, "a sixth starts the next");
+        assert_eq!(h(&with(0, 30)), h(&with(0, 10)), "two lines at most");
+        assert_eq!(h(&with(3, 0)), h(&one), "the remote row grows alike");
+        assert_eq!(size(&with(30, 30), 96), MAX_SIZE);
+        for dpi in [120, 144, 192] {
+            let full = size(&with(30, 30), dpi);
+            assert!(
+                (full.h - scale(MAX_SIZE.h, dpi)).abs() <= 4,
+                "{dpi}: {full:?}"
+            );
+            assert!(size(&empty, dpi).h < full.h);
+        }
+        let mut error = empty.clone();
+        error.content = Content::Error("bad".into());
+        assert_eq!(size(&error, 96), size(&empty, 96));
+    }
+
+    fn elements_of(v: &View, part: Part) -> Rect {
+        laid_out(v, 96)
+            .into_iter()
+            .find(|e| e.part == part)
+            .map(|e| e.rect)
+            .unwrap_or_else(|| panic!("no {part:?}"))
+    }
+
+    #[test]
+    fn a_wide_row_lays_apps_side_by_side_then_counts_the_rest() {
+        let few: String = (0..3)
+            .map(|i| format!("[[rules]]\nexe = \"app{i}.exe\"\nfloat = true\n"))
+            .collect();
+        let chip_rects = |elements: &[Element]| -> Vec<Rect> {
+            elements
+                .iter()
+                .filter(|e| matches!(e.part, Part::Chip(_)))
+                .map(|e| e.rect)
+                .collect()
+        };
+        let elements = laid_out(&view(rules(&few)), 96);
+        let row = chip_rects(&elements);
+        assert_eq!(row.len(), 3);
+        assert!(row.iter().all(|r| r.y == row[0].y), "one line: {row:?}");
+        assert!(row.windows(2).all(|p| p[0].right() < p[1].x));
+
+        let many: String = (0..30)
+            .map(|i| format!("[[rules]]\nexe = \"app{i}.exe\"\nfloat = true\n"))
+            .collect();
+        let elements = laid_out(&view(rules(&many)), 96);
+        let shown = chip_rects(&elements).len();
+        let more: Vec<&Part> = elements
+            .iter()
+            .map(|e| &e.part)
+            .filter(|p| matches!(p, Part::More(_)))
+            .collect();
+        assert_eq!(shown, 9, "two lines of five, the last one for the count");
+        assert_eq!(more, [&Part::More(format!("+{} more", 30 - shown))]);
     }
 
     #[test]
@@ -674,7 +836,7 @@ mod tests {
 
     #[test]
     fn clicks_find_the_plus_the_cross_and_the_close_button() {
-        let elements = layout(&view(rules(RULES)), size(144), 144);
+        let elements = laid_out(&view(rules(RULES)), 144);
         let center = |part: &Part| {
             elements
                 .iter()
@@ -708,7 +870,7 @@ mod tests {
         let many: String = (0..9)
             .map(|i| format!("[[rules]]\nexe = \"app{i}.exe\"\nworkspace = 2\n"))
             .collect();
-        let elements = layout(&view(rules(&many)), size(96), 96);
+        let elements = laid_out(&view(rules(&many)), 96);
         let shown = elements
             .iter()
             .filter(|e| matches!(e.part, Part::Remove(_)))
@@ -738,7 +900,7 @@ mod tests {
         };
         let mut v = view(rules(RULES));
         v.picker = Some(picker.clone());
-        let elements = layout(&v, size(96), 96);
+        let elements = laid_out(&v, 96);
         assert!(
             !elements
                 .iter()
@@ -757,10 +919,10 @@ mod tests {
             "below the fold"
         );
         assert!(elements.iter().any(|e| matches!(e.part, Part::Note(_))));
-        picker.scroll = max_scroll(&picker, size(96), 96);
+        picker.scroll = max_scroll(&picker, size(&v, 96), 96);
         assert!(picker.scroll > 0);
         v.picker = Some(picker);
-        let elements = layout(&v, size(96), 96);
+        let elements = laid_out(&v, 96);
         let last = elements
             .iter()
             .rev()
@@ -772,7 +934,7 @@ mod tests {
     fn a_file_with_errors_shows_the_error_and_nothing_to_click_but_close() {
         let mut v = view(Rules::NONE);
         v.content = Content::Error("line 3: unknown field".into());
-        let elements = layout(&v, size(96), 96);
+        let elements = laid_out(&v, 96);
         let clickable: Vec<&Part> = elements
             .iter()
             .map(|e| &e.part)

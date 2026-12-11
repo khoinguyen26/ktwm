@@ -36,8 +36,8 @@ with GDI like the [bar](bar.md), so it needs no UI library.
 
 From the discussion on 2026-12-11:
 
-1. **The window draws its own squares** (workspaces 1–9, then, set apart under "Other", the remote
-   workspace and "Never tile" for float rules), all the same size. Clicking `+` adds an app;
+1. **The window draws its own squares** (workspaces 1–9 as equal squares, then, set apart under
+   "Other", the remote workspace and "Never tile" for float rules, each a wide row). Clicking `+` adds an app;
    clicking `×` on an app removes its rule.
 2. **The rest of the screen is dimmed and blocks clicks** while the window is open. Clicking the
    dimmed area, `Esc`, or the window's `×` closes it.
@@ -59,24 +59,26 @@ From the discussion on 2026-12-11:
 ## What it looks like
 
 ```text
-┌─ App rules ─────────────────────────────── × ┐
-│ ┌─ 1 ──────── + ┐ ┌─ 2 ──────── + ┐ ┌─ 3 ──────── + ┐
-│ │ [■ Code    ×] │ │               │ │               │
-│ │               │ │               │ │               │
-│ └───────────────┘ └───────────────┘ └───────────────┘
-│ ┌─ 4 ... ┐        ┌─ 5 ... ┐        ┌─ 6 ... ┐
-│ ┌─ 7 ──────── + ┐ ┌─ 8 ──────── + ┐ ┌─ 9 ──────── + ┐
-│ │               │ │ [■ ms-teams×] │ │ [■ olk     ×] │
-│ │               │ │               │ │ [■ OUTLOOK…×] │
-│ └───────────────┘ └───────────────┘ └───────────────┘
-│
-│ Other
-│ ┌─ Remote ─── + ┐ ┌─ Never tile + ┐
-│ │               │ │ [■ Spotify ×] │
-│ └───────────────┘ └───────────────┘
-│ C:\Users\you\AppData\Roaming\ktwm\config.toml
-│ Saved: ms-teams.exe goes to workspace 8
-└──────────────────────────────────────────────┘
+┌─ App rules ──────────────────────────────────────────────────────────── × ┐
+│ ┌─ 1 ─────── + ┐ ┌─ 2 ─────── + ┐ ┌─ 3 ─────── + ┐ ┌─ 4 ... ┐ ┌─ 5 ... ┐ │
+│ │ [■ Code   ×] │ │              │ │              │                        │
+│ │              │ │              │ │              │                        │
+│ └──────────────┘ └──────────────┘ └──────────────┘                        │
+│ ┌─ 6 ─────── + ┐ ┌─ 7 ─────── + ┐ ┌─ 8 ─────── + ┐ ┌─ 9 ─────── + ┐      │
+│ │              │ │              │ │ [■ ms-teams×]│ │ [■ olk    ×] │      │
+│ │              │ │              │ │              │ │ [■ OUTLOOK…×]│      │
+│ └──────────────┘ └──────────────┘ └──────────────┘ └──────────────┘      │
+│                                                                           │
+│ Other                                                                     │
+│ ┌─ Remote ────────────────────────────────────────────────────────── + ┐ │
+│ │ [■ mstsc  ×]                                                          │ │
+│ └───────────────────────────────────────────────────────────────────────┘ │
+│ ┌─ Never tile ────────────────────────────────────────────────────── + ┐ │
+│ │ [■ Spotify×] [■ Calculat×]                                            │ │
+│ └───────────────────────────────────────────────────────────────────────┘ │
+│ C:\Users\you\AppData\Roaming\ktwm\config.toml                              │
+│ Saved: ms-teams.exe goes to workspace 8                                   │
+└───────────────────────────────────────────────────────────────────────────┘
        (every monitor dimmed behind the window)
 ```
 
@@ -84,13 +86,22 @@ From the discussion on 2026-12-11:
   the file name) and its executable without `.exe`, so it fits. A rule with a `class` shows
   `name · class`; one for the first window only adds `(first)`. One chip per rule, so an app with
   two rules shows twice.
-- **Squares** are true squares, all the same size (132 px at 100%: after the first live test, the
-  wide tiles became smaller, equal squares, and the remote workspace and never tile were set apart
-  under "Other"). Each shows three chips, then `+N more`; in practice a square holds one to three
-  apps.
+- **Squares:** the workspaces are true squares, all the same size (132 px at 100%), five in the
+  first row and four in the second. The remote workspace and never tile, set apart under "Other",
+  each get a row as wide as the first workspace row, with their chips side by side, five to a
+  line. A wide row is only as tall as its title and `+` (40 px) while it holds no app, and grows a
+  line (30 px) as its apps need one, up to two lines (100 px); the window grows and shrinks with
+  it. A square shows three chips, a wide row ten; the last place says `+N more` when more do not
+  fit. In practice a square holds one to three apps. History: after the first live test the wide
+  tiles became smaller, equal squares in a 3×3 grid, with "Other" set apart; the user then asked
+  for a shorter window, which gave the two rows of workspaces and the wide rows that grow with
+  their apps (2026-12-11).
 - **Colours** follow the bar: dark greys, white text. No light theme in the first version.
-- **Size:** 460 × 680 px at 100%, scaled with the monitor's DPI, centered on the focused
-  monitor. It fits a 1080p screen at 150% (688 px of work area, at 96 DPI).
+- **Size:** 748 px wide at 100%, and from 496 px tall (no remote or never-tile rules) to 616 px
+  (two full lines in each wide row), scaled with the monitor's DPI and centered on the focused
+  monitor when it opens. When a change makes it taller or shorter, its top stays put unless its
+  bottom would leave the work area. At its largest it fits a 1080p screen at 150% (1280 × 688 px
+  of work area, at 96 DPI).
 - The file's path at the bottom says which file the window edits (`--config` included).
 
 ## Opening and closing
@@ -312,4 +323,6 @@ leaving the scratch file as it started. The windows still open were restored exa
 Notepads were closed during the run) and no recovery file was left.
 
 Still to run: Browse for an app…, a file with an error, two monitors at different scales, quit
-with the window open.
+with the window open, and a look at the layout with two rows of workspaces and the wide rows,
+including the window growing and shrinking as apps are added to and removed from them (after
+run 2).

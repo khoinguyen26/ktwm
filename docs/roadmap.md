@@ -40,8 +40,10 @@ The core was live-tested against events nobody had tried with workspaces and the
 Live checks still owed by finished features:
 
 - The rules window ([rules-window.md](design/rules-window.md) › Live test): Browse for an app…,
-  a file with an error, two monitors at different scales, quit with it open. Adding, moving,
-  removing and applying rules on close passed on 2026-12-11.
+  a file with an error, two monitors at different scales, quit with it open, and a look at the
+  shorter layout (workspaces in rows of five and four, wide Remote and Never tile rows that grow
+  with their apps, resizing the window). Adding, moving, removing and applying rules on close
+  passed on 2026-12-11.
 - The clickable bar ([clickable-bar.md](design/clickable-bar.md) › Live test): clicking the
   second monitor's bar while focus is on the first. Clicks, focus after a click, slide-off,
   clicking the shown workspace, and the hover and press states passed on 2026-12-11.
