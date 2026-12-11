@@ -35,11 +35,12 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, PWSTR, w};
 
+use super::monitors;
 use crate::config;
 use crate::engine::bar::scale;
 use crate::engine::rules::edit::{self, Target};
 use crate::engine::rules_window::{
-    Content, Part, Picker, SIZE, View, apps, hit, layout, max_scroll,
+    Content, Part, Picker, View, apps, hit, layout, max_scroll, size,
 };
 use crate::engine::{Rect, RuleId, Rules, Size};
 
@@ -85,7 +86,10 @@ struct Ui {
     path: PathBuf,
     view: View,
     dpi: u32,
+    /// The client size, from [`size`]: it changes with the rules.
     size: Size,
+    /// The window on screen, which is all client area.
+    frame: Rect,
     hover: Option<Part>,
     tracking: bool,
     /// The running apps' executables, for the list.
@@ -128,7 +132,13 @@ pub fn open(main: HWND, opening: Opening) {
         .iter()
         .filter_map(|&screen| create_dim(instance, screen))
         .collect();
-    let size = Size::new(scale(SIZE.w, opening.dpi), scale(SIZE.h, opening.dpi));
+    let view = View {
+        content: read(&opening.path).0,
+        path: opening.path.display().to_string(),
+        status: None,
+        picker: None,
+    };
+    let size = size(&view, opening.dpi);
     let area = opening.work_area;
     let at = Rect::new(
         area.x + (area.w - size.w).max(0) / 2,
@@ -152,12 +162,6 @@ pub fn open(main: HWND, opening: Opening) {
         &opening.apps,
         u32::try_from(scale(ICON_PX, opening.dpi)).unwrap_or(16),
     );
-    let view = View {
-        content: read(&opening.path).0,
-        path: opening.path.display().to_string(),
-        status: None,
-        picker: None,
-    };
     let ui = Ui {
         main,
         panel,
@@ -166,6 +170,7 @@ pub fn open(main: HWND, opening: Opening) {
         view,
         dpi: opening.dpi,
         size,
+        frame: at,
         hover: None,
         tracking: false,
         running: opening.apps.into_iter().map(|(exe, _)| exe).collect(),
@@ -364,6 +369,39 @@ fn invalidate(hwnd: HWND) {
     let _queued = unsafe { InvalidateRect(Some(hwnd), None, false) };
 }
 
+/// Moves and sizes ktwm's own window, without activating it.
+fn set_frame(hwnd: HWND, at: Rect) {
+    let flags = SWP_NOZORDER | SWP_NOACTIVATE;
+    // SAFETY: ktwm's own window; plain values.
+    if unsafe { SetWindowPos(hwnd, None, at.x, at.y, at.w, at.h, flags) }.is_err() {
+        eprintln!("ktwm: rules window: SetWindowPos failed");
+    }
+}
+
+/// Gives the window the size its rules need after a change ([`size`]: the remote workspace's and
+/// never tile's rows grow and shrink with their apps). Its top stays put, unless that would push
+/// its bottom past its monitor's work area.
+fn fit() {
+    let Some((panel, frame, wanted)) = with_ui(|ui| (ui.panel, ui.frame, size(&ui.view, ui.dpi)))
+    else {
+        return;
+    };
+    if (frame.w, frame.h) == (wanted.w, wanted.h) {
+        return;
+    }
+    let area = monitors::monitors()
+        .into_iter()
+        .map(|m| m.work_area)
+        .find(|a| a.contains(Rect::new(frame.x, frame.y, 1, 1)));
+    let y = area.map_or(frame.y, |a| frame.y.min(a.bottom() - wanted.h).max(a.y));
+    let at = Rect::new(frame.x, y, wanted.w, wanted.h);
+    with_ui(|ui| {
+        ui.size = wanted;
+        ui.frame = at;
+    });
+    set_frame(panel, at);
+}
+
 /// Repaints the window after a change to its state.
 fn redraw() {
     if let Some(panel) = with_ui(|ui| ui.panel) {
@@ -440,23 +478,16 @@ unsafe extern "system" fn panel_proc(
             let dpi = u32::from((wparam.0 & 0xFFFF) as u16);
             // SAFETY: Windows passes the suggested window rect in lParam with WM_DPICHANGED.
             let suggested = unsafe { *(lparam.0 as *const RECT) };
-            with_ui(|ui| {
+            // Windows suggests where; the size is the one the rules need at the new DPI.
+            let at = with_ui(|ui| {
                 ui.dpi = dpi;
-                ui.size = Size::new(scale(SIZE.w, dpi), scale(SIZE.h, dpi));
+                ui.size = size(&ui.view, dpi);
+                ui.frame = Rect::new(suggested.left, suggested.top, ui.size.w, ui.size.h);
+                ui.frame
             });
-            let flags = SWP_NOZORDER | SWP_NOACTIVATE;
-            // SAFETY: ktwm's own window, moved to the rect Windows suggests for the new DPI.
-            let _moved = unsafe {
-                SetWindowPos(
-                    hwnd,
-                    None,
-                    suggested.left,
-                    suggested.top,
-                    suggested.right - suggested.left,
-                    suggested.bottom - suggested.top,
-                    flags,
-                )
-            };
+            if let Some(at) = at {
+                set_frame(hwnd, at);
+            }
             invalidate(hwnd);
         }
         _ => {
@@ -638,6 +669,7 @@ fn change(edit: impl FnOnce(&str) -> Result<String, String>, done: String) {
             Err(e) => format!("Not saved: {e}"),
         });
     });
+    fit();
     redraw();
 }
 

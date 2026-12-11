@@ -57,8 +57,9 @@ C:\Users\you\AppData\Roaming\ktwm\config.toml: 4 app rules
 
 `Alt+Shift+S`, or **App rules…** in the tray menu, opens a window over a dimmed screen:
 
-- A square for each workspace, 1 to 9, and below them, under **Other**, one for the **Remote**
-  workspace and one for apps that **Never tile**. Each lists the apps whose rule sends them
+- A square for each workspace, 1 to 5 in the first row and 6 to 9 in the second, and below them,
+  under **Other**, a wide row for the **Remote** workspace and one for apps that **Never tile**.
+  The wide rows, and the window, grow as you add apps to them. Each lists the apps whose rule sends them
   there, by icon and name (`ms-teams`, without `.exe`).
 - **`+`** on a square lists the apps running now (by icon and executable name; an app that has a
   rule shows where it goes, such as `→ 8`). Click one to send it there: **every window of the
