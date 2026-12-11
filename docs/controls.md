@@ -1,6 +1,6 @@
 # Controls
 
-All hotkeys use `Alt+Shift` (moving a window to a workspace adds `Ctrl`) and are registered with
+All hotkeys use `Alt+Shift` (moving a window to a workspace or a monitor adds `Ctrl`) and are registered with
 `RegisterHotKey` (with `MOD_NOREPEAT`). If another app already owns one, ktwm reports which one
 failed at startup (in a message box when it runs [without a console](#running-without-a-console))
 and that key does nothing; the others work. If `Alt+Shift+Q` (quit) cannot be registered, ktwm
@@ -24,6 +24,8 @@ exits without moving any window.
 | `Ctrl+Alt+Shift+1` … `Ctrl+Alt+Shift+9` | Move the focused tiled window to workspace 1–9 on its monitor; you stay on the current workspace |
 | `Alt+Shift+0` | Show the remote workspace on the focused monitor ([Remote workspace](#remote-workspace)) |
 | `Ctrl+Alt+Shift+0` | Move the focused window to the remote workspace on its monitor, where it floats |
+| `Alt+Shift+,` / `Alt+Shift+.` | Focus the monitor to the left / right ([Monitors](#monitors)) |
+| `Ctrl+Alt+Shift+,` / `Ctrl+Alt+Shift+.` | Move the focused tiled window to the monitor to the left / right; it keeps focus |
 
 `Alt+Shift` on its own is Windows' default shortcut for switching keyboard layouts. ktwm only
 registers `Alt+Shift+<key>` combinations, so that shortcut keeps working.
@@ -143,6 +145,23 @@ it float: ktwm never moves or resizes them while it is shown.
 
 While any window is parked, ktwm keeps a recovery file so a crash cannot strand it off-screen; see
 [Recovery](recovery.md).
+
+## Monitors
+
+With more than one monitor, the `,` and `.` keys reach the monitor to the left and to the right.
+Monitors are taken in screen order, left to right (top to bottom for monitors stacked one above
+the other), and the order wraps: from the rightmost monitor, `.` goes to the leftmost. With two
+monitors, both keys reach the other one. With one, they do nothing.
+
+- `Alt+Shift+,` / `Alt+Shift+.` focus the monitor beside the [focused monitor](#workspaces): the
+  window that had focus there when you last left it, else the first window of its shown
+  workspace, else a maximized window there. On a monitor with no window to focus, the desktop gets
+  focus and the mouse pointer moves to the middle of that monitor, so the workspace keys act on
+  it.
+- `Ctrl+Alt+Shift+,` / `Ctrl+Alt+Shift+.` move the focused tiled window to the end of the layout
+  on the workspace the other monitor shows, as dragging it there does. The window keeps focus, and
+  the monitor it left closes the gap. Floating windows and windows of the remote workspace do not
+  move (drag them), and nothing moves while the other monitor shows its remote workspace.
 
 ## Workspace bar
 

@@ -30,6 +30,7 @@ const SETTLE_PASSES: u8 = 4;
 /// it soon after shows its workspace as usual.
 const ROUTED_FOCUS: Duration = Duration::from_secs(5);
 
+mod monitors;
 mod rules;
 
 /// Whether a decision puts a window on a workspace: tiled, or floating on the remote workspace.
@@ -641,6 +642,8 @@ impl Runtime {
             }
             Command::ShowWorkspace(workspace) => self.show_workspace(workspace),
             Command::SendToWorkspace(workspace) => self.send_to_workspace(workspace),
+            Command::FocusMonitor(direction) => self.focus_monitor(direction),
+            Command::SendToMonitor(direction) => self.send_to_monitor(direction),
             Command::ToggleFloat => {
                 if let Some(fg) = place::foreground() {
                     let monitor = monitor_of_window(fg);

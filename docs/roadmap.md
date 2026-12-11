@@ -4,7 +4,7 @@ Where ktwm stands, what comes next, and the decisions that shape it. Keep it cur
 the same change as the work it describes. Scope limits live in [AGENTS.md](../AGENTS.md) › Scope;
 each feature's reasoning lives in its design note in [design/](design/).
 
-Last updated: 2026-12-10.
+Last updated: 2026-12-11.
 
 ## Done
 
@@ -17,6 +17,7 @@ Last updated: 2026-12-10.
 | A remote workspace (`Alt+Shift+0`) where Remote Desktop and Hyper-V sessions float | [remote-workspace.md](design/remote-workspace.md) |
 | App rules in `%APPDATA%\ktwm\config.toml`: route an app to a workspace, or float it | [rules.md](design/rules.md) |
 | Running without a console: `ktwmw.exe`, a tray icon (pause/resume, quit), message boxes for errors to act on | [tray.md](design/tray.md) |
+| Move and focus across monitors: `Alt+Shift+,` / `.` focus the monitor to the left / right, `Ctrl` added moves the focused window there | [monitors.md](design/monitors.md) |
 
 ## Hardening (2026-12-09 and 2026-12-10)
 
@@ -44,20 +45,18 @@ Live checks still owed by finished features:
 - The icon has no 20 or 40 px image, so the tray icon at 125% is scaled down from 24 px; adding
   them is a file swap in `assets/ktwm.ico`.
 
-## Next, in order
+## Next
 
 Each feature starts with a design note in [design/](design/) that the user accepts before code.
 
-1. **Move and focus across monitors**: send the focused window to another monitor, and move focus
-   between monitors, by hotkey. The user's top pick. It also unblocks rules that name a monitor,
-   deferred until now ([rules.md](design/rules.md), decision 3).
-2. Then, in no fixed order, each needing a discussion first because AGENTS.md lists it out of
-   scope or it changes an invariant:
-   - **Monocle**: one window fills the monitor (a third layout).
-   - **Remembered workspaces**: which window was on which workspace, kept across restarts. Writing
-     that to disk changes the rule that the recovery file is the only state ktwm writes.
-   - **Clickable bar**: switch workspaces by clicking the bar ("any UI beyond the workspace bar
-     (clicks...)" is out of scope today).
+In no fixed order, each needing a discussion first because AGENTS.md lists it out of scope or it
+changes an invariant:
+
+- **Monocle**: one window fills the monitor (a third layout).
+- **Remembered workspaces**: which window was on which workspace, kept across restarts. Writing
+  that to disk changes the rule that the recovery file is the only state ktwm writes.
+- **Clickable bar**: switch workspaces by clicking the bar ("any UI beyond the workspace bar
+  (clicks...)" is out of scope today).
 
 ## Decisions that shape future work
 
@@ -66,6 +65,9 @@ Each feature starts with a design note in [design/](design/) that the user accep
   them back. No workarounds (such as a low-level keyboard hook) for this. Showing the remote
   workspace focuses a session.
 - **`REMOTE_APPS` stays at `mstsc.exe` and `vmconnect.exe`**, extended only after a discussion.
+- **Monitors are reached by screen position** (`,` left, `.` right, wrapping), not by number.
+  Rules that name a monitor stay deferred until a monitor has a stable name
+  ([monitors.md](design/monitors.md#rules-that-name-a-monitor)).
 - **Rules**: match executable and class, never titles; a `workspace` rule routes only an app's
   first window unless `windows = "all"`; a window routed to a hidden workspace is parked quietly.
 - **No log without a console.** `ktwmw.exe` writes nothing; errors to act on go to a message box;

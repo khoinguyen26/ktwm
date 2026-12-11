@@ -19,6 +19,7 @@ use super::layout::{LayoutParams, tile};
 use super::rules::{Route, RuleId};
 use super::workspace::{WORKSPACES, Workspace};
 
+mod beside;
 mod dock;
 mod remote;
 mod route;

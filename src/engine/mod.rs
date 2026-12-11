@@ -15,7 +15,7 @@ pub mod workspace;
 
 pub use bar::Label;
 pub use classify::{Context, Decision, FloatReason, IgnoreReason, WindowFacts, classify};
-pub use command::{BINDINGS, Binding, Command, Key, Modifiers};
+pub use command::{BINDINGS, Binding, Command, Direction, Key, Modifiers};
 pub use geometry::{Rect, Size, outer_for_visible};
 pub use layout::{LayoutMode, LayoutParams, MasterRatio, tile};
 pub use model::{

@@ -4,7 +4,7 @@
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, RegisterHotKey,
-    UnregisterHotKey, VK_RETURN, VK_SPACE,
+    UnregisterHotKey, VK_OEM_COMMA, VK_OEM_PERIOD, VK_RETURN, VK_SPACE,
 };
 
 use crate::engine::{BINDINGS, Binding, Command, Key, Modifiers};
@@ -69,5 +69,8 @@ fn vk(key: Key) -> u32 {
         Key::Digit(d) => u32::from(b'0' + d),
         Key::Enter => u32::from(VK_RETURN.0),
         Key::Space => u32::from(VK_SPACE.0),
+        // The `,` and `.` keys on any keyboard layout.
+        Key::Comma => u32::from(VK_OEM_COMMA.0),
+        Key::Period => u32::from(VK_OEM_PERIOD.0),
     }
 }

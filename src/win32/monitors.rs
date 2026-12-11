@@ -6,7 +6,7 @@ use windows::Win32::Graphics::Gdi::{
     MONITORINFOEXW, MonitorFromPoint,
 };
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
-use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, MONITORINFOF_PRIMARY};
+use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, MONITORINFOF_PRIMARY, SetCursorPos};
 use windows::core::BOOL;
 
 use super::rect;
@@ -38,6 +38,13 @@ pub fn monitor_at_cursor() -> MonitorId {
     // SAFETY: returns a handle only; DEFAULTTONEAREST always yields a monitor.
     let monitor = unsafe { MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST) };
     MonitorId(monitor.0 as isize)
+}
+
+/// Moves the mouse pointer to the middle of `area` (the monitor focus moved to when it has no
+/// window to focus: the workspace keys then act on it). Returns whether Windows allowed it.
+pub fn move_pointer_to(area: Rect) -> bool {
+    // SAFETY: plain values; fails harmlessly (for example on the secure desktop).
+    unsafe { SetCursorPos(area.x + area.w / 2, area.y + area.h / 2) }.is_ok()
 }
 
 /// Every attached monitor, primary first, then left to right and top to bottom.
