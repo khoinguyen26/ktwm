@@ -83,7 +83,9 @@ Windows, put a shortcut to `ktwm.exe` in your Startup folder; see
 - [Development](docs/development.md)
 - [Roadmap](docs/roadmap.md): what is done and what comes next
 
-Contributors and agents: read [AGENTS.md](AGENTS.md) first.
+Contributors and agents: read [AGENTS.md](AGENTS.md) first. Bugs and ideas go in issues
+([CONTRIBUTING.md](CONTRIBUTING.md)); security problems are reported privately
+([SECURITY.md](SECURITY.md)).
 
 ## License
 

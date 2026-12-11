@@ -95,6 +95,33 @@ own paths ([release.md](design/release.md)).
 If the workflow fails or the draft is wrong, delete the draft and the tag (`git push origin
 :refs/tags/v0.1.0`, `git tag -d v0.1.0`), fix it on a branch, and tag again.
 
+## Repository Settings
+
+The repository is public, so its GitHub settings are part of its security. They live on GitHub,
+not in the code; this list is what they must be. Check it after any change in **Settings**.
+
+- **General**: Pull requests from *Collaborators only* (outside contributors open issues,
+  [CONTRIBUTING.md](../CONTRIBUTING.md)); Projects off; Wiki off; *Automatically delete head
+  branches* on.
+- **Ruleset `main`** (Rules › Rulesets, target the default branch, enforcement Active, no bypass
+  list): restrict deletions, block force pushes, require a pull request (0 approvals: one
+  maintainer cannot approve their own), require linear history off (merges stay merge commits).
+  This is what makes `main` protected on GitHub; the local hook only stops commits on this PC.
+- **Ruleset `release tags`** (target tags `v*`, bypass: Repository admin): restrict creations,
+  updates and deletions, so only the maintainer can trigger `release.yml`.
+- **Actions › General**: allow only actions by GitHub (`release.yml` uses only `actions/checkout`,
+  pinned by commit); workflow permissions *Read repository contents*, and *Allow GitHub Actions to
+  create and approve pull requests* off; fork pull request workflows *Require approval for all
+  external contributors*.
+- **Advanced Security**: private vulnerability reporting on ([SECURITY.md](../SECURITY.md));
+  Dependabot alerts and security updates on; secret scanning and push protection on.
+- **Account**: two-factor authentication on the maintainer's GitHub account; personal access
+  tokens fine-grained, scoped to this repository, with an expiry.
+
+`.github/CODEOWNERS` names the maintainer for every path; it matters once there are
+collaborators. If the repository is ever flooded anyway, **Moderation options › Interaction
+limits** locks issues and comments to collaborators for up to six months.
+
 ## Documentation Checks
 
 Update `README.md` and `docs/` in the same change when hotkeys, CLI flags, eligibility rules,

@@ -97,8 +97,10 @@ changes an invariant:
 
 ## How work happens
 
-- A design note first for anything user-visible, then a feature branch. `main` is protected: the
-  user merges, through a pull request on GitHub.
+- A design note first for anything user-visible, then a feature branch. `main` is protected (a
+  ruleset on GitHub, and a hook on the maintainer's PC): the user merges, through a pull request
+  on GitHub. Pull requests are open to collaborators only; the settings are listed in
+  [development.md](development.md#repository-settings).
 - `scripts/check.ps1` before calling a change done.
 - Live runs follow the `live-window-test` skill: the user agrees first, disposable windows,
   `--exit-after`, and a before/after `ktwm-cli list --rects` comparison. Results go into the design

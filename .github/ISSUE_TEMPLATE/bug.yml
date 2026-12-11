@@ -1,0 +1,35 @@
+name: Bug
+description: ktwm tiled, floated, moved or restored a window wrongly, or crashed.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Name windows by executable and class name (`ktwm-cli list` shows them), never by title:
+        titles often hold document names, e-mail subjects or URLs.
+  - type: input
+    id: version
+    attributes:
+      label: ktwm version
+      description: "`ktwm-cli --version`"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows build
+      description: "`winver`, for example 24H2 26100.4061"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did, what happened, what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: list
+    attributes:
+      label: "`ktwm-cli list --rects` output (optional)"
+      description: Check it first; executable names show which apps you had open.
+      render: text
