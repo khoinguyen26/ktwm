@@ -1,0 +1,16 @@
+name: Idea
+description: Something ktwm should do differently, within its scope (AGENTS.md › Scope).
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What gets in your way today
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like ktwm to do
+    validations:
+      required: true
