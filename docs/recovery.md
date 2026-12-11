@@ -13,7 +13,7 @@ maximized:
 
 - `Alt+Shift+P` (pause), and `Alt+Shift+Q` (quit), or **Pause** and **Quit** in the tray icon's
   menu
-- `Ctrl+C` or closing the console window `ktwm.exe` runs in
+- `Ctrl+C` or closing the console window `ktwm-cli.exe` runs in
 - signing out, restarting, or shutting down Windows
 - `--exit-after` expiring
 - a panic inside ktwm (it restores, then exits)
@@ -41,10 +41,10 @@ If ktwm was killed (Task Manager, `Stop-Process`) or crashed hard, it could not 
 windows stay where they were, visible and usable. Parked windows are still open, and still in the
 taskbar and `Alt+Tab`, but off-screen. To bring them back, either:
 
-- run `ktwm recover`, or
+- run `ktwm-cli recover`, or
 - start ktwm again: it finds the recovery file and brings those windows back before tiling.
 
-`ktwm recover` restores each window in the file to its original placement, provided it is still the
+`ktwm-cli recover` restores each window in the file to its original placement, provided it is still the
 same window (same HWND, process, executable, and class), and deletes the file. It then moves any
 other app window that is entirely off every monitor onto the primary monitor, which also covers a
 lost or damaged file. Minimized windows, and windows on other Windows virtual desktops, are left
@@ -61,5 +61,5 @@ Without ktwm at hand:
 
 1. Press `Alt+Shift+Q` and check that the windows are back.
 2. Remove any startup shortcut you created for ktwm (`Win+R`, `shell:startup`, `ktwm.lnk`).
-3. Delete `ktwm.exe` and `ktwmw.exe`, and the `%LOCALAPPDATA%\ktwm` folder if it exists. ktwm installs no service,
+3. Delete `ktwm-cli.exe` and `ktwm.exe`, and the `%LOCALAPPDATA%\ktwm` folder if it exists. ktwm installs no service,
    driver, or registry key.

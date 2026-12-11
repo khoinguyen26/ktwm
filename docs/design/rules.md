@@ -26,7 +26,7 @@ Not in scope:
 
 | | Spaceman (macOS) | komorebi | GlazeWM | Proposed for ktwm |
 |---|---|---|---|---|
-| Where | `config.toml`, a Settings window, a CLI | `komorebi.json` | `config.yaml` | `config.toml`, a `ktwm config check` command |
+| Where | `config.toml`, a Settings window, a CLI | `komorebi.json` | `config.yaml` | `config.toml`, a `ktwm-cli config check` command |
 | Match on | app (bundle ID), title | exe, class, title, path | process, class, title | exe, class |
 | Send to a workspace | `route`, first window only by default | workspace rules | `move --workspace` | `workspace`, first window only by default |
 | Float | `float` | float rules | `set-floating` | `float = true` |
@@ -83,8 +83,8 @@ float = true
 |---|---|---|
 | `version` | yes | `1`. A later format can change meaning without guessing. |
 | `rules` | no | an array of `[[rules]]` tables, checked in file order |
-| `rules.exe` | yes | the executable's file name, as `ktwm list` prints it, compared ignoring case. A file name only, no folders. |
-| `rules.class` | no | the window class, as `ktwm list` prints it, compared exactly. A trailing `*` matches the start of the class (`WindowsForms10.Window.*`). Without it, every window of the executable matches. |
+| `rules.exe` | yes | the executable's file name, as `ktwm-cli list` prints it, compared ignoring case. A file name only, no folders. |
+| `rules.class` | no | the window class, as `ktwm-cli list` prints it, compared exactly. A trailing `*` matches the start of the class (`WindowsForms10.Window.*`). Without it, every window of the executable matches. |
 | `rules.workspace` | one of these two | `1` to `9`, or `"RDP"` for the remote workspace |
 | `rules.float` | one of these two | `true` |
 | `rules.windows` | no, and only with `workspace` | `"first"` (the default) or `"all"` |
@@ -100,8 +100,8 @@ float = true
 - **At startup:** ktwm prints the error and runs with no rules. Refusing to start would leave
   windows untiled because of a typo, and ktwm is used every day.
 - **On `Alt+Shift+R`:** ktwm prints the error and keeps the rules it had.
-- `ktwm config check [path]` reads and checks the file without moving any window, and prints the
-  rules it understood. `ktwm config path` prints where ktwm looks.
+- `ktwm-cli config check [path]` reads and checks the file without moving any window, and prints the
+  rules it understood. `ktwm-cli config path` prints where ktwm looks.
 
 ## Which windows a rule matches
 
@@ -118,11 +118,11 @@ float = true
 - UWP / Store apps all run in `ApplicationFrameHost.exe` with the class `ApplicationFrameWindow`,
   so a rule cannot tell them apart (`docs/compatibility.md` › Known App Behaviors). Teams and the
   new Outlook are not UWP apps: their own executables own their windows.
-- `ktwm list` gets a `RULE` column with the number of the rule that matches each window (1 is
+- `ktwm-cli list` gets a `RULE` column with the number of the rule that matches each window (1 is
   the first `[[rules]]` table), or `-`. It reads the config file to do so, and says so when the file
   has errors.
 
-Measured with `ktwm list --all` on the user's machine (2026-12-10):
+Measured with `ktwm-cli list --all` on the user's machine (2026-12-10):
 
 | App | Executable | Class | Notes |
 |---|---|---|---|
@@ -131,7 +131,7 @@ Measured with `ktwm list --all` on the user's machine (2026-12-10):
 
 ## Float rules
 
-- A window matched by a `float = true` rule floats as `float (rule)` in `ktwm list`.
+- A window matched by a `float = true` rule floats as `float (rule)` in `ktwm-cli list`.
 - It behaves like a window floated with `Alt+Shift+Space`: ktwm leaves it where the app puts it,
   it belongs to no workspace, and it is never parked (`docs/design/workspaces.md`), so it stays on
   screen whichever workspace is shown.
@@ -199,7 +199,7 @@ The live test found two more cases, both handled now:
   if the user had moved it with `Ctrl+Alt+Shift+N`; parking writes the recovery file first, as
   today. A float rule makes ktwm move a window *less*.
 - **Restore:** placements are recorded when ktwm first lists a window, before it is routed, so
-  pause, quit and `ktwm recover` give routed windows back where they were.
+  pause, quit and `ktwm-cli recover` give routed windows back where they were.
 - **Logs** name the rule by number and the window by HWND and executable, as other log lines do:
   `ktwm: 0x0004057a (ms-teams.exe) joined workspace 8 (rule 1)`.
 - No network access. No new `windows` features.
@@ -266,8 +266,8 @@ engine may use them.
   rescans, such as display changes, which would repeat errors); pass them to `classify` and the
   model; log routing; do not follow focus to a window it just routed to a hidden workspace for
   5 s, and give focus back.
-- `cli.rs`, `main.rs`: `--config <path>` (for running and for `ktwm list`), `ktwm config check
-  [path]` and `ktwm config path`.
+- `cli.rs`, `bin/ktwm-cli.rs`: `--config <path>` (for running and for `ktwm-cli list`), `ktwm-cli config check
+  [path]` and `ktwm-cli config path`.
 - `list.rs`: the `RULE` column, shown when a rule applies to a listed window.
 
 **Docs:** `AGENTS.md` (scope: a config file and per-app rules are in; `REMOTE_APPS` is no longer the
@@ -289,7 +289,7 @@ config file), `docs/design/workspaces.md`, README.
   - routing: every row of [When a window is routed](#when-a-window-is-routed), including
     `"first"` against `"all"`, a hidden against a shown target workspace, `"RDP"`, and a window
     that was already listed;
-  - the `RULE` column and the `ktwm config check` output.
+  - the `RULE` column and the `ktwm-cli config check` output.
 - Live, following the `live-window-test` skill, with `--config` pointing at a scratch file and
   `--exit-after`:
   1. Notepad as the stand-in app (`notepad.exe` → workspace 3): open one while workspace 1 is
@@ -299,7 +299,7 @@ config file), `docs/design/workspaces.md`, README.
      returns to tiling after removing the rule and pressing `Alt+Shift+R`.
   3. Teams and Outlook with the real rules: quit and start Teams while ktwm runs; start ktwm with
      both already open.
-  4. Quit, and compare `ktwm list --rects` before and after.
+  4. Quit, and compare `ktwm-cli list --rects` before and after.
 
 ## Live test (2026-12-10)
 
@@ -317,7 +317,7 @@ monitors, Teams, the new Outlook, an RDP session and a VM window open:
 3. The same again: focus went back to a window on workspace 1, and ktwm logged it.
 4. Explorer focused before ktwm started: startup parked it, and ktwm **focused workspace 1**.
 
-Every run restored every managed window exactly (`ktwm list --rects` before and after; the only
+Every run restored every managed window exactly (`ktwm-cli list --rects` before and after; the only
 differences were windows opened during the run and Notepad's own popups) and left no recovery
 file.
 

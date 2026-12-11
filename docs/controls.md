@@ -2,7 +2,8 @@
 
 All hotkeys use `Alt+Shift` (moving a window to a workspace or a monitor adds `Ctrl`) and are registered with
 `RegisterHotKey` (with `MOD_NOREPEAT`). If another app already owns one, ktwm reports which one
-failed at startup (in a message box when it runs [without a console](#running-without-a-console))
+failed at startup (in a message box from `ktwm.exe`, in the console from `ktwm-cli.exe`; see
+[Running ktwm](#running-ktwm))
 and that key does nothing; the others work. If `Alt+Shift+Q` (quit) cannot be registered, ktwm
 exits without moving any window.
 
@@ -193,34 +194,35 @@ Tiled windows start one gap (8 px) below it, and its numbers sit in the middle.
 - Pause hides it, resume shows it again, and quit removes it. It shows numbers only, never window
   titles.
 
-## Running without a console
+## Running ktwm
 
-`ktwmw.exe`, built next to `ktwm.exe`, runs ktwm without a console window: use it to start ktwm
-with Windows. It tiles exactly as `ktwm.exe` does and takes the same `--config <path>` and
-`--exit-after <secs>` flags. Everything that prints (the commands below, `--dry-run`, `--help`)
-stays in `ktwm.exe`; `ktwmw.exe` refuses them with a message box.
+ktwm comes as two programs. `ktwm.exe` is ktwm itself: it runs without a console window, so it is
+the one to start with Windows. `ktwm-cli.exe` is the command line: it tiles exactly as `ktwm.exe`
+does, printing what it does in its console, and runs the [commands below](#cli). Both take the
+`--config <path>` and `--exit-after <secs>` flags. Everything that prints (the commands,
+`--dry-run`, `--help`) stays in `ktwm-cli.exe`; `ktwm.exe` refuses it with a message box.
 
-- **Tray icon**: both `ktwm.exe` and `ktwmw.exe` show an icon in the notification area (it may
+- **Tray icon**: both `ktwm-cli.exe` and `ktwm.exe` show an icon in the notification area (it may
   sit in the overflow behind `^`). Its tooltip reads `ktwm`, or `ktwm (paused)`. Clicking it (left
   or right) opens a menu with **App rules…**, **Pause** (**Resume** while paused) and **Quit**,
   which do what `Alt+Shift+S`, `Alt+Shift+P` and `Alt+Shift+Q` do: the first opens the
   [rules window](configuration.md#the-rules-window), the other two restore every window. The icon comes back by itself
   after Explorer restarts. If ktwm is killed, Windows leaves its icon behind until the pointer
   passes over it.
-- **Errors**: `ktwmw.exe` writes no log. Errors you must act on appear in a message box: ktwm is
+- **Errors**: `ktwm.exe` writes no log. Errors you must act on appear in a message box: ktwm is
   already running, a hotkey is taken by another app, the config file has an error (at startup or
   on `Alt+Shift+R`), or ktwm could not start. Everything else ktwm reports only in a console: to
-  see it, quit `ktwmw.exe` and run `ktwm.exe` in a terminal.
+  see it, quit `ktwm.exe` and run `ktwm-cli.exe` in a terminal.
 - **Running twice**: a second copy of either program says ktwm is already running and exits
   without moving any window.
 
 ### Start with Windows
 
-Put a shortcut to `ktwmw.exe` in your Startup folder (`Win+R`, `shell:startup`). In PowerShell,
-with `ktwmw.exe` copied to a folder of its own:
+Put a shortcut to `ktwm.exe` in your Startup folder (`Win+R`, `shell:startup`). In PowerShell,
+with `ktwm.exe` copied to a folder of its own:
 
 ```powershell
-$exe = "$env:LOCALAPPDATA\Programs\ktwm\ktwmw.exe"
+$exe = "$env:LOCALAPPDATA\Programs\ktwm\ktwm.exe"
 $lnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'ktwm.lnk'
 $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
 $shortcut.TargetPath = $exe
@@ -235,21 +237,21 @@ The shortcut runs ktwm unelevated; running it as administrator is a separate cho
 
 | Command | What it does |
 | --- | --- |
-| `ktwm` | Start tiling |
-| `ktwm --dry-run` | Run normally, but print the rects it would apply instead of moving windows (the workspace bar is still shown) |
-| `ktwm --exit-after <secs>` | Quit (and restore) on its own after `secs` seconds; used by live tests |
-| `ktwm --config <path>` | Read app rules from `path` instead of `%APPDATA%\ktwm\config.toml` ([Configuration](configuration.md)). The file must exist |
-| `ktwm list` | Print the monitors, then every visible top-level window (topmost first) with its monitor (`off` when it is on none, such as a parked window) and what startup would do with it: `tile`, `tile (unmaximize)`, `float (reason)`, or `ignore (reason)`. Read-only |
-| `ktwm list --rects` | Same, plus each window's visible frame as `x,y wxh` |
-| `ktwm list --all` | Also list hidden windows (usually hundreds) |
-| `ktwm list --config <path>` | Match windows against the rules in `path` instead of the default config file |
-| `ktwm config check [<path>]` | Check the config file (or `path`) and print the rules it holds, or the error and its line. Moves nothing |
-| `ktwm config path` | Print where ktwm looks for the config file |
-| `ktwm recover` | After a crash: restore the windows listed in the recovery file, then move any other app window that is entirely off-screen onto the primary monitor. Refuses to run while ktwm is running ([Recovery](recovery.md)) |
-| `ktwm --help`, `ktwm --version` | Usage and version |
-| `ktwmw [--config <path>] [--exit-after <secs>]` | Start tiling without a console ([above](#running-without-a-console)) |
+| `ktwm` | Start tiling without a console ([above](#running-ktwm)) |
+| `ktwm-cli` | Start tiling in the console, printing what ktwm does |
+| `ktwm-cli --dry-run` | Run normally, but print the rects it would apply instead of moving windows (the workspace bar is still shown) |
+| `ktwm --exit-after <secs>`, `ktwm-cli --exit-after <secs>` | Quit (and restore) on its own after `secs` seconds; used by live tests |
+| `ktwm --config <path>`, `ktwm-cli --config <path>` | Read app rules from `path` instead of `%APPDATA%\ktwm\config.toml` ([Configuration](configuration.md)). The file must exist |
+| `ktwm-cli list` | Print the monitors, then every visible top-level window (topmost first) with its monitor (`off` when it is on none, such as a parked window) and what startup would do with it: `tile`, `tile (unmaximize)`, `float (reason)`, or `ignore (reason)`. Read-only |
+| `ktwm-cli list --rects` | Same, plus each window's visible frame as `x,y wxh` |
+| `ktwm-cli list --all` | Also list hidden windows (usually hundreds) |
+| `ktwm-cli list --config <path>` | Match windows against the rules in `path` instead of the default config file |
+| `ktwm-cli config check [<path>]` | Check the config file (or `path`) and print the rules it holds, or the error and its line. Moves nothing |
+| `ktwm-cli config path` | Print where ktwm looks for the config file |
+| `ktwm-cli recover` | After a crash: restore the windows listed in the recovery file, then move any other app window that is entirely off-screen onto the primary monitor. Refuses to run while ktwm is running ([Recovery](recovery.md)) |
+| `ktwm-cli --help`, `ktwm-cli --version` | Usage and version |
 
-`ktwm list` identifies windows by HWND, executable, and class name, never by title
+`ktwm-cli list` identifies windows by HWND, executable, and class name, never by title
 ([Security and privacy](security-and-privacy.md)). Monitors are numbered primary first, then
 left to right. When an [app rule](configuration.md) applies to a listed window, a `RULE` column
 shows its number.

@@ -36,7 +36,7 @@ adapted to Win32 and kept deliberately small.
 - Run `scripts/check.ps1` before calling a change done, and say that you ran it.
 - Running ktwm moves the user's real windows. Follow the `live-window-test` skill
   (`.claude/skills/live-window-test/SKILL.md`) before launching anything that applies window
-  positions; prefer unit tests, `ktwm list` and `ktwm --dry-run` first.
+  positions; prefer unit tests, `ktwm-cli list` and `ktwm-cli --dry-run` first.
 - Win32 gotchas live in the `win32-windowing` skill (`.claude/skills/win32-windowing/SKILL.md`);
   read it before touching `src/win32/`. Verify `windows` crate signatures against the pinned
   version's docs, not memory.
@@ -45,9 +45,10 @@ adapted to Win32 and kept deliberately small.
 
 ## Architecture
 
-- One package: a library (`src/lib.rs`) and two binaries: `ktwm` (`src/main.rs`; console: the CLI
-  and foreground runs) and `ktwmw` (`src/bin/ktwmw.rs`; no console: only the window manager, for
-  starting with Windows; `docs/design/tray.md`). Two layers:
+- One package: a library (`src/lib.rs`) and two binaries: `ktwm` (`src/main.rs`; no console:
+  only the window manager, what users run and start with Windows) and `ktwm-cli`
+  (`src/bin/ktwm-cli.rs`; console: the CLI and foreground runs that print what they do;
+  `docs/design/tray.md`). Two layers:
   - `src/engine/`: platform-free logic on plain data: the window model, layout
     (`n windows + area + ratio + gap -> rects`), eligibility classification from a `WindowFacts`
     struct, and the event-to-action state machine. No `windows` crate imports, no `unsafe`; fully
@@ -93,7 +94,7 @@ adapted to Win32 and kept deliberately small.
   pause). The only off-screen move is parking a
   hidden workspace's window (`src/win32/place.rs`), and it must write the recovery file
   (`%LOCALAPPDATA%\ktwm\parked.tsv`, `docs/recovery.md`) before the window moves; unparking and
-  restoring update it. `ktwm recover` and the next startup bring parked windows back after a crash,
+  restoring update it. The next startup and `ktwm-cli recover` bring parked windows back after a crash,
   so recovery-file changes need tests and docs.
 - Parked windows are moved only by ktwm: location events for them never re-tile or reassign them,
   and a full scan keeps them on their workspace wherever it sees them.
@@ -114,7 +115,7 @@ adapted to Win32 and kept deliberately small.
 ## Privacy And Security Invariants
 
 - Window titles are read only in memory (for example, to skip untitled helper windows). They never
-  go into logs, `ktwm list` output, `--dry-run` output, test fixtures, or bug reports; identify
+  go into logs, `ktwm-cli list` output, `--dry-run` output, test fixtures, or bug reports; identify
   windows by HWND, process executable name, and class name.
 - No network access, no telemetry. The only state ktwm writes is the recovery file, which exists
   only while windows are parked and never holds titles, and the user's config file, which it
@@ -131,7 +132,7 @@ adapted to Win32 and kept deliberately small.
   running, the user has agreed to their windows being rearranged, and only disposable windows are
   open, or the user has confirmed there is no unsaved work.
 - Live runs use `--exit-after <secs>` so ktwm quits and restores on its own; check positions before
-  and after (`ktwm list --rects`) to prove restoration.
+  and after (`ktwm-cli list --rects`) to prove restoration.
 
 ## Rust Conventions
 

@@ -6,7 +6,7 @@ coordinate it reads and writes is in physical pixels.
 
 ## Window Eligibility
 
-ktwm looks only at top-level windows (`EnumWindows`, plus WinEvents for new ones). `ktwm list`
+ktwm looks only at top-level windows (`EnumWindows`, plus WinEvents for new ones). `ktwm-cli list`
 shows how each one is classified, with the reason in brackets (such as `float (owned)`). Rules are
 checked in this order; the first match wins. They are implemented in `src/engine/classify.rs`.
 
@@ -39,7 +39,7 @@ checked in this order; the first match wins. They are implemented in `src/engine
 
 **Tiled**: everything else.
 
-These rules are a starting point. When an app is classified wrongly, run `ktwm list`, note its
+These rules are a starting point. When an app is classified wrongly, run `ktwm-cli list`, note its
 executable, class, and reason. To float it every time, add a `float` rule to your
 [config file](configuration.md); if the built-in rule itself is wrong, refine it with a test in
 `src/engine/classify.rs`.
@@ -71,7 +71,7 @@ executable, class, and reason. To float it every time, add a `float` rule to you
     and tile like any app; `Ctrl+Alt+Shift+0` moves one to the remote workspace by hand, and an
     [app rule](configuration.md) with `workspace = "RDP"` sends it there when it opens.
 - **UWP / Store apps**: the managed window is the `ApplicationFrameWindow` owned by
-  `ApplicationFrameHost.exe`, so `ktwm list` shows that executable, not the app's, and an
+  `ApplicationFrameHost.exe`, so `ktwm-cli list` shows that executable, not the app's, and an
   [app rule](configuration.md) cannot tell one Store app from another.
 - **Teams and the new Outlook**: their windows belong to `ms-teams.exe` (class `TeamsWebView`)
   and `olk.exe` (class `Outlook Host`), so app rules can name them. Each also keeps a hidden window
@@ -86,8 +86,8 @@ executable, class, and reason. To float it every time, add a `float` rule to you
   so they float like elsewhere.
 - **Workspace bar**: ktwm keeps the top of each work area free for its bar, but Windows does not
   know about it: a maximized window, a full-screen app, or an app that places itself at the top of
-  the work area can cover the bar. `ktwm list` run beside ktwm shows each bar as
-  `ignore (tool-window)`, executable `ktwm.exe`, class `ktwm-bar`.
+  the work area can cover the bar. `ktwm-cli list` run beside ktwm shows each bar as
+  `ignore (tool-window)`, executable `ktwm-cli.exe`, class `ktwm-bar`.
 - **Invisible borders**: Windows 10/11 windows have an invisible resize border of about 7 px. ktwm
   tiles the visible frame (`DWMWA_EXTENDED_FRAME_BOUNDS`), so gaps look even.
 - **Mixed-DPI monitors**: moving a window between monitors with different scaling can make the app

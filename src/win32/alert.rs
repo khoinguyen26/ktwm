@@ -1,5 +1,5 @@
 //! The errors the user must act on (`docs/design/tray.md` › Errors to act on). Each one is
-//! printed; in a windowless run (`ktwmw.exe`), where that printing goes nowhere, it is also
+//! printed; in a windowless run (`ktwm.exe`), where that printing goes nowhere, it is also
 //! queued and shown in a message box. The box opens from the window procedure on
 //! [`WM_APP_ALERT`], never where the alert is raised: its modal loop dispatches ktwm's messages,
 //! so it must not open while the runtime is borrowed.

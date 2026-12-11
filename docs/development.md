@@ -32,8 +32,8 @@ cargo run -- list --rects    # plus visible frame rects
 cargo run -- --dry-run       # full event loop, prints rects instead of applying them
 ```
 
-`ktwmw.exe` (`cargo run --bin ktwmw`) has no console, so it prints nothing: develop and test with
-`ktwm.exe`, and use `ktwmw.exe --exit-after <secs>` only to check the windowless parts (message
+`cargo run` runs `ktwm-cli.exe`, the package's `default-run`. `ktwm.exe` (`cargo run --bin ktwm`)
+has no console, so it prints nothing: develop and test with `ktwm-cli.exe`, and use `ktwm.exe --exit-after <secs>` only to check the windowless parts (message
 boxes, which it shows instead of printing errors).
 
 ## Live Runs
@@ -57,9 +57,9 @@ from. Follow the `live-window-test` skill (`.claude/skills/live-window-test/SKIL
 build.rs           puts assets/ktwm.ico into both executables as their icon
 assets/ktwm.ico    the app and tray icon
 src/
-  main.rs          `ktwm.exe`: CLI parsing (run, list, config, recover)
-  bin/ktwmw.rs     `ktwmw.exe`: the window manager without a console
-  cli.rs, list.rs  run flags; the `ktwm list` report
+  main.rs          `ktwm.exe`: the window manager without a console
+  bin/ktwm-cli.rs  `ktwm-cli.exe`: CLI parsing (run, list, config, recover)
+  cli.rs, list.rs  run flags; the `ktwm-cli list` report
   alerts.rs        errors to act on, queued for a message box
   icon_res.rs      .ico to .res conversion, used by build.rs (tests only in the library)
   config.rs        finding, reading and saving the config file

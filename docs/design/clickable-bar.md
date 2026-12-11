@@ -95,7 +95,7 @@ Following the `live-window-test` skill, with `--exit-after`:
   nothing happens.
 - Click the shown workspace: nothing changes and focus stays put.
 - Click `RDP` with a Remote Desktop window open: the remote workspace is shown.
-- `ktwm list --rects` before and after shows every window restored.
+- `ktwm-cli list --rects` before and after shows every window restored.
 - Hover: moving along the numbers lights each one in turn, not the shown one; leaving the bar
   clears it; a press shows the brighter block, which goes plain when the pointer slides off.
 

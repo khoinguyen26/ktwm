@@ -10,10 +10,10 @@ any text editor; both ways can be mixed.
 
 ## The file
 
-- **Where:** `%APPDATA%\ktwm\config.toml`. `ktwm config path` prints the full path. The rules
+- **Where:** `%APPDATA%\ktwm\config.toml`. `ktwm-cli config path` prints the full path. The rules
   window creates the folder and the file the first time you add a rule; to write it by hand,
   create them yourself. ktwm writes the file only from the rules window.
-- **Another file:** `ktwm --config <path>` runs with another file, and `ktwm list --config <path>`
+- **Another file:** `ktwm --config <path>` runs with another file, and `ktwm-cli list --config <path>`
   shows which of its rules apply.
 - **When it is read:** at startup, on `Alt+Shift+R`, and when the rules window closes.
 - **Format:** [TOML](https://toml.io). Lines starting with `#` are comments.
@@ -42,8 +42,8 @@ exe = "Spotify.exe"
 float = true
 ```
 
-To check a file without moving any window, run `ktwm config check` (or
-`ktwm config check <path>`). It prints the rules it understood, or what is wrong and on which line:
+To check a file without moving any window, run `ktwm-cli config check` (or
+`ktwm-cli config check <path>`). It prints the rules it understood, or what is wrong and on which line:
 
 ```text
 C:\Users\you\AppData\Roaming\ktwm\config.toml: 4 app rules
@@ -99,8 +99,8 @@ Then the window you were using gets focus back.
 |---|---|---|
 | `version` | yes | `1` |
 | `[[rules]]` | no | one table per rule, checked in file order |
-| `exe` | yes | the executable's file name, as `ktwm list` shows it in the `EXE` column, such as `"ms-teams.exe"`. Upper and lower case are the same. No folders. |
-| `class` | no | the window class, as `ktwm list` shows it in the `CLASS` column; case matters. End it with `*` to match every class that starts with the rest (`"WindowsForms10.Window.*"`). Without `class`, the rule matches every window of the app. |
+| `exe` | yes | the executable's file name, as `ktwm-cli list` shows it in the `EXE` column, such as `"ms-teams.exe"`. Upper and lower case are the same. No folders. |
+| `class` | no | the window class, as `ktwm-cli list` shows it in the `CLASS` column; case matters. End it with `*` to match every class that starts with the rest (`"WindowsForms10.Window.*"`). Without `class`, the rule matches every window of the app. |
 | `workspace` | one of these two | `1` to `9`, or `"RDP"` for the [remote workspace](controls.md#remote-workspace) |
 | `float` | one of these two | `true` |
 | `windows` | no, and only with `workspace` | `"first"` (the default) or `"all"` |
@@ -118,7 +118,7 @@ titles.
   it opens.
 - **Remote Desktop and Hyper-V:** your rules come before ktwm's built-in handling of `mstsc.exe`
   and `vmconnect.exe`. A rule that matches one of their session windows replaces it.
-- **Which rule applies:** `ktwm list` adds a `RULE` column with the rule's number when a rule
+- **Which rule applies:** `ktwm-cli list` adds a `RULE` column with the rule's number when a rule
   applies to a listed window.
 
 ### `workspace`: open an app on a workspace
@@ -154,7 +154,7 @@ Rules place a window only the first time ktwm lists it:
 ### `float`: never tile an app
 
 A float rule keeps the app's windows out of the layout, like `Alt+Shift+Space`, but every time
-they open. `ktwm list` shows them as `float (rule)`. Floating windows belong to no workspace, so
+they open. `ktwm-cli list` shows them as `float (rule)`. Floating windows belong to no workspace, so
 they stay on screen whichever workspace is shown. `Alt+Shift+Space` does nothing on them; to tile
 the app again, remove the rule and press `Alt+Shift+R`.
 
@@ -181,7 +181,7 @@ ktwm: C:\Users\you\AppData\Roaming\ktwm\config.toml: line 12: unknown field `wor
 ## Finding an app's executable and class
 
 1. Open the app.
-2. Run `ktwm list`, and find its window by the `EXE` column.
+2. Run `ktwm-cli list`, and find its window by the `EXE` column.
 3. Use that executable in `exe`. If the app has several kinds of windows and you want only one,
    add its `CLASS` as `class`.
 

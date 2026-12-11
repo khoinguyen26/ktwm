@@ -48,7 +48,7 @@ of the other monitor in one key, and swapping the contents of two monitors.
   selection, and Word to promote and demote headings. Rejected. `,` and `.` (`VK_OEM_COMMA` and
   `VK_OEM_PERIOD`, the same keys on any layout) are rarely bound with `Alt+Shift`, and they sit
   under `<` and `>` on US keyboards, which reads as left and right.
-- **Monitor numbers** (`ktwm list` order: primary first). Rejected: "the next monitor" by number
+- **Monitor numbers** (`ktwm-cli list` order: primary first). Rejected: "the next monitor" by number
   can be the one on the left, and the primary changes when docking.
 - **ktwm remembers the focused monitor itself**, so the pointer never moves. Rejected for now: it
   changes how every workspace key finds its monitor, and a click on the other monitor would have to
@@ -89,10 +89,10 @@ of its own.
 
 ## Live test
 
-Run 2026-12-11, `ktwm.exe --exit-after 60` with an empty config, on two monitors side by side:
+Run 2026-12-11, `ktwm-cli.exe --exit-after 60` with an empty config, on two monitors side by side:
 monitor 1 (primary, left) 1920x1080 at 100%, monitor 2 (right) 1920x1200 at 125%. Three Notepad
 windows plus four maximized apps (VS Code, Brave, Teams, Outlook) tiled on monitor 1; monitor 2
-empty. A script pressed the keys and read `ktwm list --rects`, the foreground window and the
+empty. A script pressed the keys and read `ktwm-cli list --rects`, the foreground window and the
 pointer after each one.
 
 | Step | Result |
@@ -103,7 +103,7 @@ pointer after each one.
 | `Ctrl+Alt+Shift+.` again (125% to 100%) | Wrapped to monitor 1, joined the end of its layout; monitor 2 empty |
 | `Alt+Shift+.` to the empty monitor | The desktop got focus and the pointer moved onto monitor 2 |
 | `Alt+Shift+3`, then `Alt+Shift+1` | Switched monitor 2's workspace (the pointer's monitor), not monitor 1's |
-| `Alt+Shift+Q` | All 7 windows restored: `ktwm list --rects` before and after identical; no recovery file left |
+| `Alt+Shift+Q` | All 7 windows restored: `ktwm-cli list --rects` before and after identical; no recovery file left |
 
 The test script was not DPI aware, so it read the pointer in scaled coordinates: `2688,480` is
 the middle of monitor 2 (`2880,600`) scaled down by 125% from the monitor's corner.

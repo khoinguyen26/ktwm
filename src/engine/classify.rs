@@ -155,7 +155,7 @@ impl FloatReason {
     }
 }
 
-/// `tile`, `float (owned)`, `ignore (cloaked)`: the form `ktwm list` prints.
+/// `tile`, `float (owned)`, `ignore (cloaked)`: the form `ktwm-cli list` prints.
 impl fmt::Display for Decision {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -401,7 +401,7 @@ mod tests {
 
     #[test]
     fn elevated_windows_float_before_any_move_and_whatever_the_rules_say() {
-        // Task Manager, which Windows starts elevated for administrators, as `ktwm list` showed it.
+        // Task Manager, which Windows starts elevated for administrators, as `ktwm-cli list` showed it.
         let task_manager = WindowFacts {
             exe: "Taskmgr.exe".into(),
             class: "TaskManagerWindow".into(),
@@ -510,7 +510,7 @@ mod tests {
         assert_eq!(both(&facts), floated(FloatReason::Owned));
     }
 
-    /// A windowed Remote Desktop session, as `ktwm list` showed it.
+    /// A windowed Remote Desktop session, as `ktwm-cli list` showed it.
     fn rdp() -> WindowFacts {
         WindowFacts {
             exe: "mstsc.exe".into(),
@@ -520,7 +520,7 @@ mod tests {
         }
     }
 
-    /// A windowed Hyper-V VM Connection, as `ktwm list` showed it: not resizable.
+    /// A windowed Hyper-V VM Connection, as `ktwm-cli list` showed it: not resizable.
     fn vm() -> WindowFacts {
         WindowFacts {
             exe: "vmconnect.exe".into(),

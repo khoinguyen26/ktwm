@@ -1,5 +1,5 @@
 //! Parking: where the windows of hidden workspaces go, and the recovery file that lets
-//! `ktwm recover` bring them back after a crash (`docs/recovery.md`).
+//! `ktwm-cli recover` bring them back after a crash (`docs/recovery.md`).
 
 use super::geometry::Rect;
 use super::model::WindowId;

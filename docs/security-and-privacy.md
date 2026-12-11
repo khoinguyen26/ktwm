@@ -36,8 +36,8 @@ rights.
   process ID, executable name, class name, and original placement, never its title, and is deleted
   as soon as nothing is parked. Everything else, including workspace membership, is kept in memory
   only.
-- Logs go to the console (stderr) of `ktwm.exe`; `ktwmw.exe`, which has no console, writes no
-  log at all. Logs and the output of `ktwm list` and `--dry-run` identify
+- Logs go to the console (stderr) of `ktwm-cli.exe`; `ktwm.exe`, which has no console, writes no
+  log at all. Logs and the output of `ktwm-cli list` and `--dry-run` identify
   windows by HWND, executable name, and class name, **never by title**: titles often contain
   document names, e-mail subjects, or URLs.
 

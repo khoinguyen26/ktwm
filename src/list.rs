@@ -1,4 +1,4 @@
-//! `ktwm list`: a read-only report of the monitors and every top-level window, with how ktwm
+//! `ktwm-cli list`: a read-only report of the monitors and every top-level window, with how ktwm
 //! classifies each one. Pure formatting; `main.rs` gathers the rows through `win32`. Windows are
 //! identified by handle, executable, and class name, never by title.
 
@@ -33,7 +33,7 @@ pub struct Row {
     pub rule: Option<RuleId>,
 }
 
-/// `ktwm list` flags.
+/// `ktwm-cli list` flags.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Options {
     /// `--rects`: add each window's visible frame.

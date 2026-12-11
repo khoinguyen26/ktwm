@@ -15,8 +15,8 @@ Requires Rust (rustup) with the MSVC toolchain and Visual Studio Build Tools (C+
 
 ```powershell
 cargo build --release
-# binaries: target\release\ktwm.exe   (console: CLI, and tiling that prints what it does)
-#           target\release\ktwmw.exe  (no console: tiling with a tray icon, for daily use)
+# binaries: target\release\ktwm.exe      (no console: tiling with a tray icon, for daily use)
+#           target\release\ktwm-cli.exe  (console: CLI, and tiling that prints what it does)
 ```
 
 Optionally copy both somewhere stable, such as `$env:LOCALAPPDATA\Programs\ktwm\`.
@@ -28,11 +28,11 @@ Optionally copy both somewhere stable, such as `$env:LOCALAPPDATA\Programs\ktwm\
    - GlazeWM: quit it from its tray icon
    - PowerToys FancyZones: turn it off in PowerToys settings
 2. Save unsaved work (ktwm moves every open app window, and un-maximizes maximized ones to tile
-   them; quitting maximizes them again). `ktwm list` shows beforehand what it will tile.
-3. Run `ktwm.exe` in a terminal the first time, to see what it does; for daily use run
-   `ktwmw.exe`, which has no console window and puts an icon in the notification area (click it
+   them; quitting maximizes them again). `ktwm-cli list` shows beforehand what it will tile.
+3. Run `ktwm-cli.exe` in a terminal the first time, to see what it does; for daily use run
+   `ktwm.exe`, which has no console window and puts an icon in the notification area (click it
    for Pause/Resume and Quit). If a hotkey is already taken by another app, ktwm says which one
-   (`ktwmw.exe` in a message box). If the quit hotkey is taken, or ktwm is already running, it
+   (`ktwm.exe` in a message box). If the quit hotkey is taken, or ktwm is already running, it
    exits without moving anything.
 
 ## Controls
@@ -61,20 +61,20 @@ The tray icon's menu (both programs) has App rules…, Pause/Resume and Quit, th
 `Alt+Shift+S`, `Alt+Shift+P` and `Alt+Shift+Q`. App rules (`docs/configuration.md`) are easiest
 to set in the rules window; it writes the config file for you.
 
-CLI (`ktwm.exe` only): `ktwm list` (how each window is classified, read-only; `off` = on no monitor), `ktwm --dry-run`
-(print rects instead of moving), `ktwm --exit-after <secs>`, `ktwm recover` (after a crash),
-`ktwm config check` and `ktwm config path` (the config file).
+CLI (`ktwm-cli.exe` only): `ktwm-cli list` (how each window is classified, read-only; `off` = on no monitor), `ktwm-cli --dry-run`
+(print rects instead of moving), `ktwm-cli --exit-after <secs>`, `ktwm-cli recover` (after a crash),
+`ktwm-cli config check` and `ktwm-cli config path` (the config file).
 
 ## App rules
 
 To open an app on a workspace every time, or never tile it, write `%APPDATA%\ktwm\config.toml`
-(`ktwm config path` prints the full path; create the folder if needed):
+(`ktwm-cli config path` prints the full path; create the folder if needed):
 
 ```toml
 version = 1
 
 [[rules]]
-exe = "ms-teams.exe"   # the EXE column of `ktwm list`
+exe = "ms-teams.exe"   # the EXE column of `ktwm-cli list`
 workspace = 8          # 1-9 or "RDP"; only the app's first window unless windows = "all"
 
 [[rules]]
@@ -82,16 +82,16 @@ exe = "Spotify.exe"
 float = true
 ```
 
-Run `ktwm config check` to validate it, then press `Alt+Shift+R` (or restart ktwm) to apply it.
+Run `ktwm-cli config check` to validate it, then press `Alt+Shift+R` (or restart ktwm) to apply it.
 Rules match by executable and optional `class`, never by window title. Full reference:
 `docs/configuration.md`.
 
 ## Start with Windows
 
-A shortcut to `ktwmw.exe` (no console window) in the Startup folder (`shell:startup`):
+A shortcut to `ktwm.exe` (no console window) in the Startup folder (`shell:startup`):
 
 ```powershell
-$exe = "$env:LOCALAPPDATA\Programs\ktwm\ktwmw.exe"
+$exe = "$env:LOCALAPPDATA\Programs\ktwm\ktwm.exe"
 $lnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'ktwm.lnk'
 $s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
 $s.TargetPath = $exe
@@ -100,21 +100,21 @@ $s.Save()
 
 Remove `ktwm.lnk` from that folder to stop it starting. ktwm never creates the shortcut itself.
 Errors that need action (a hotkey taken, a config error) appear in a message box; nothing else is
-logged. To see ktwm's full output, choose Quit in its tray menu and run `ktwm.exe` in a terminal.
+logged. To see ktwm's full output, choose Quit in its tray menu and run `ktwm-cli.exe` in a terminal.
 
 ## Troubleshoot
 
-- **A window is not tiled**: run `ktwm list` and find it by executable/class; the reason column says
+- **A window is not tiled**: run `ktwm-cli list` and find it by executable/class; the reason column says
   why (owned dialog, not resizable, maximized, elevated, cloaked...). Elevated (admin) apps can only
   be tiled if ktwm itself runs as administrator.
 - **A window should float**: press `Alt+Shift+Space` on it, or add a `float = true` rule for its
   executable (see App rules) to float it every time.
-- **A rule does nothing**: run `ktwm config check` (ktwm also prints config errors at startup and
-  on `Alt+Shift+R`), then `ktwm list`: the `RULE` column shows which rule applies to each window.
+- **A rule does nothing**: run `ktwm-cli config check` (ktwm also prints config errors at startup and
+  on `Alt+Shift+R`), then `ktwm-cli list`: the `RULE` column shows which rule applies to each window.
   Rules never apply to dialogs or ignored windows, and a `workspace` rule moves only an app's
   first window (`windows = "all"` for every one), only when ktwm first sees it.
 - **Hotkeys do nothing**: another app registered the same `Alt+Shift+<key>` (ktwm printed it at
-  startup, or `ktwmw.exe` showed a message box), or ktwm is paused (`Alt+Shift+P`; the tray
+  startup, or `ktwm.exe` showed a message box), or ktwm is paused (`Alt+Shift+P`; the tray
   icon's tooltip says `ktwm (paused)`).
 - **Is ktwm running?** Look for its icon in the notification area (maybe behind `^`). Starting it
   again says so if it is.
@@ -123,12 +123,12 @@ logged. To see ktwm's full output, choose Quit in its tray menu and run `ktwm.ex
   windows). Click its taskbar button or `Alt+Tab` to it, and ktwm shows its workspace.
 - **Gaps or overlaps around one app**: some apps draw their own frame. Apps with a minimum size get
   room for it (ktwm prints `will not shrink below`), unless the minimums cannot all fit on the
-  monitor. Report the executable and class from `ktwm list` (never the window title).
+  monitor. Report the executable and class from `ktwm-cli list` (never the window title).
 
 ## Recover after a crash
 
 Tiled windows stay visible where they were. Windows that were parked on hidden workspaces are
-off-screen: run `ktwm recover`, or just start ktwm again (it recovers them first). Both use
+off-screen: run `ktwm-cli recover`, or just start ktwm again (it recovers them first). Both use
 `%LOCALAPPDATA%\ktwm\parked.tsv`, which exists only while windows are parked. Without ktwm: focus
 the window with `Alt+Tab`, press `Alt+Space`, choose **Move**, press an arrow key, then move the
 mouse. Details: `docs/recovery.md`.
@@ -137,5 +137,5 @@ mouse. Details: `docs/recovery.md`.
 
 1. `Alt+Shift+Q` and check that the windows are back.
 2. Delete `ktwm.lnk` from the Startup folder, if you created it.
-3. Delete `ktwm.exe` and, if they exist, `%LOCALAPPDATA%\ktwm` and `%APPDATA%\ktwm` (the
+3. Delete `ktwm.exe` and `ktwm-cli.exe` and, if they exist, `%LOCALAPPDATA%\ktwm` and `%APPDATA%\ktwm` (the
    config file). Nothing else is installed.

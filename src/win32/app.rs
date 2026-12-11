@@ -148,7 +148,9 @@ fn recover_previous_run(dry_run: bool) {
         return;
     }
     if dry_run {
-        eprintln!("ktwm: the last run did not exit cleanly; `ktwm recover` restores its windows");
+        eprintln!(
+            "ktwm: the last run did not exit cleanly; `ktwm-cli recover` restores its windows"
+        );
         return;
     }
     let recovered = recovery::recover();

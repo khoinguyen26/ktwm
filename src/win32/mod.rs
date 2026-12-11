@@ -55,7 +55,7 @@ mod timer {
     pub const RETURN_MS: u32 = 5_000;
 }
 
-/// Shows an error in a message box: for `ktwmw.exe`, which has no console, when it stops before
+/// Shows an error in a message box: for `ktwm.exe`, which has no console, when it stops before
 /// running (bad arguments).
 pub fn show_error(message: &str) {
     alert::set_windowless(true);

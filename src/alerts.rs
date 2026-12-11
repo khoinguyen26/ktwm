@@ -1,4 +1,4 @@
-//! Errors the user must act on, queued for `ktwmw.exe` to show in a message box
+//! Errors the user must act on, queued for `ktwm.exe` to show in a message box
 //! (`docs/design/tray.md` › Errors to act on). A box runs a modal loop that dispatches ktwm's
 //! own messages, so it never opens where an alert is raised: the alert is queued, and the box
 //! opens later from the window procedure. Messages raised while a box is open join the next one.
