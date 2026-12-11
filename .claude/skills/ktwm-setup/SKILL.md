@@ -45,6 +45,7 @@ Optionally copy both somewhere stable, such as `$env:LOCALAPPDATA\Programs\ktwm\
 | `Alt+Shift+T` | Switch between the default layout and dwindle at every count |
 | `Alt+Shift+Space` | Float / tile the focused window |
 | `Alt+Shift+R` | Re-read the config file and re-tile now |
+| `Alt+Shift+S` | Open / close the rules window (app rules: which app opens on which workspace) |
 | `Alt+Shift+P` | Pause (restore windows) / resume |
 | `Alt+Shift+Q` | Quit (restore windows) |
 | `Alt+Shift+1`…`9` | Show workspace 1–9 on the focused monitor |
@@ -56,8 +57,9 @@ workspace.
 A bar across the top of each monitor lists the workspace it shows (highlighted) and the other
 workspaces that hold windows; tiles start below it. It is display only.
 
-The tray icon's menu (both programs) has Pause/Resume and Quit, the same as `Alt+Shift+P` and
-`Alt+Shift+Q`.
+The tray icon's menu (both programs) has App rules…, Pause/Resume and Quit, the same as
+`Alt+Shift+S`, `Alt+Shift+P` and `Alt+Shift+Q`. App rules (`docs/configuration.md`) are easiest
+to set in the rules window; it writes the config file for you.
 
 CLI (`ktwm.exe` only): `ktwm list` (how each window is classified, read-only; `off` = on no monitor), `ktwm --dry-run`
 (print rects instead of moving), `ktwm --exit-after <secs>`, `ktwm recover` (after a crash),

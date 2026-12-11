@@ -17,6 +17,7 @@ Last updated: 2026-12-11.
 | A remote workspace (`Alt+Shift+0`) where Remote Desktop and Hyper-V sessions float | [remote-workspace.md](design/remote-workspace.md) |
 | App rules in `%APPDATA%\ktwm\config.toml`: route an app to a workspace, or float it | [rules.md](design/rules.md) |
 | Running without a console: `ktwmw.exe`, a tray icon (pause/resume, quit), message boxes for errors to act on | [tray.md](design/tray.md) |
+| The rules window (`Alt+Shift+S`, tray **App rules…**): workspaces as squares, `+` adds an app, `×` removes its rule, the screen dimmed behind it; edits the config file in place and applies changed rules to open windows on close | [rules-window.md](design/rules-window.md) |
 | Move and focus across monitors: `Alt+Shift+,` / `.` focus the monitor to the left / right, `Ctrl` added moves the focused window there | [monitors.md](design/monitors.md) |
 
 ## Hardening (2026-12-09 to 2026-12-11)
@@ -38,6 +39,9 @@ The core was live-tested against events nobody had tried with workspaces and the
 
 Live checks still owed by finished features:
 
+- The rules window ([rules-window.md](design/rules-window.md) › Live test): Browse for an app…,
+  a file with an error, two monitors at different scales, quit with it open. Adding, moving,
+  removing and applying rules on close passed on 2026-12-11.
 - Sign in with the Startup shortcut to `ktwmw.exe` ([tray.md](design/tray.md)).
 - App rules with the apps that motivated them, Teams (`ms-teams.exe`) and the new Outlook
   (`olk.exe`); the live runs used Notepad and Explorer in their place ([rules.md](design/rules.md)).
@@ -49,13 +53,6 @@ Live checks still owed by finished features:
 ## Next
 
 Each feature starts with a design note in [design/](design/) that the user accepts before code.
-
-Accepted, to build next:
-
-- **Rules window** ([rules-window.md](design/rules-window.md), accepted 2026-12-11): workspaces as
-  squares, `+` to add an app and `×` to remove its rule, the rest of the screen dimmed; opened from
-  the tray or `Alt+Shift+S`. ktwm edits the config file in place (`toml_edit`), and rules added or
-  changed apply to open windows when it closes.
 
 In no fixed order, each needing a discussion first because AGENTS.md lists it out of scope or it
 changes an invariant:

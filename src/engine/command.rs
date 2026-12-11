@@ -18,6 +18,8 @@ pub enum Command {
     NextLayout,
     ToggleFloat,
     Retile,
+    /// Open the rules window, or close it (`docs/design/rules-window.md`).
+    RulesWindow,
     Pause,
     Quit,
     /// Show this workspace on the focused monitor.
@@ -84,6 +86,7 @@ pub static BINDINGS: LazyLock<Vec<Binding>> = LazyLock::new(|| {
         alt_shift(Key::Letter('T'), Command::NextLayout),
         alt_shift(Key::Space, Command::ToggleFloat),
         alt_shift(Key::Letter('R'), Command::Retile),
+        alt_shift(Key::Letter('S'), Command::RulesWindow),
         alt_shift(Key::Letter('P'), Command::Pause),
         alt_shift(Key::Letter('Q'), Command::Quit),
     ];
@@ -143,7 +146,7 @@ mod tests {
         let commands: HashSet<Command> = BINDINGS.iter().map(|b| b.command).collect();
         assert_eq!(keys.len(), BINDINGS.len());
         assert_eq!(commands.len(), BINDINGS.len());
-        assert_eq!(BINDINGS.len(), 10 + 2 * WORKSPACES + 4);
+        assert_eq!(BINDINGS.len(), 11 + 2 * WORKSPACES + 4);
     }
 
     #[test]
@@ -167,6 +170,7 @@ mod tests {
         };
         let three = Workspace::from_number(3).unwrap_or_default();
         assert_eq!(find(Command::Quit).as_deref(), Some("Alt+Shift+Q"));
+        assert_eq!(find(Command::RulesWindow).as_deref(), Some("Alt+Shift+S"));
         assert_eq!(find(Command::NextLayout).as_deref(), Some("Alt+Shift+T"));
         assert_eq!(
             find(Command::SwapMaster).as_deref(),

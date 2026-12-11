@@ -1,8 +1,8 @@
 # Design: Rules Window
 
-**Status: accepted, not implemented** (2026-12-11). Until it is built, `docs/configuration.md`,
-`docs/controls.md` and `docs/security-and-privacy.md` describe ktwm as it is; they change with the
-code.
+**Status: accepted and implemented; live test pending** (2026-12-11). The user-facing behaviour
+is in `docs/configuration.md` (The rules window); this page keeps the reasoning. Where they
+differ, that doc and the code win.
 
 ## Goal
 
@@ -14,7 +14,7 @@ rule.
 Not in scope:
 
 - other settings (hotkeys, gap, ratio, bar): the file still holds only rules;
-- `class` and `windows = "all"` in the window: they are shown, kept, and edited in the file;
+- `class` and `windows = "first"` in the window: they are shown, kept, and edited in the file;
 - reordering rules, or dragging apps between squares (remove and add instead);
 - rules that pick a monitor (still deferred, [monitors.md](monitors.md#rules-that-name-a-monitor));
 - window titles anywhere in the window;
@@ -36,8 +36,9 @@ with GDI like the [bar](bar.md), so it needs no UI library.
 
 From the discussion on 2026-12-11:
 
-1. **The window draws its own squares** (workspaces 1–9, the remote workspace, and a "Never tile"
-   strip for float rules). Clicking `+` adds an app; clicking `×` on an app removes its rule.
+1. **The window draws its own squares** (workspaces 1–9, then, set apart under "Other", the remote
+   workspace and "Never tile" for float rules), all the same size. Clicking `+` adds an app;
+   clicking `×` on an app removes its rule.
 2. **The rest of the screen is dimmed and blocks clicks** while the window is open. Clicking the
    dimmed area, `Esc`, or the window's `×` closes it.
 3. **Every change is saved at once**, as a safe write of the whole file. ktwm reloads the rules
@@ -51,37 +52,45 @@ From the discussion on 2026-12-11:
 7. **ktwm writes the config file**, but only from this window, and only to edit the `[[rules]]`
    tables in place. This changes AGENTS.md › Privacy ("never writes it").
 8. **`toml_edit`** is approved as a dependency, to edit in place and keep comments.
+9. **A workspace rule made in the window sends every window of the app** (`windows = "all"`), now
+   and later. Decided after the first live test: moving only the topmost Notepad, usually the one
+   being typed in, was not what the user wanted. `windows = "first"` stays available in the file.
 
 ## What it looks like
 
 ```text
-┌─ App rules ──────────────────────────────────────────────── × ┐
-│  ┌─ 1 ───────────────┐ ┌─ 2 ───────────────┐ ┌─ 3 ───────────────┐
-│  │ [■ Code.exe     ×]│ │                   │ │                   │
-│  │                 + │ │                 + │ │                 + │
-│  └───────────────────┘ └───────────────────┘ └───────────────────┘
-│  ┌─ 4 ─ ...             ┌─ 5 ─ ...            ┌─ 6 ─ ...
-│  ┌─ 7 ───────────────┐ ┌─ 8 ───────────────┐ ┌─ 9 ───────────────┐
-│  │                   │ │ [■ ms-teams.exe ×]│ │ [■ olk.exe      ×]│
-│  │                 + │ │                 + │ │ [■ OUTLOOK.EXE ·  │
-│  │                   │ │                   │ │    rctrl_ren… ×]  │
-│  └───────────────────┘ └───────────────────┘ └───────────────────┘
-│  ┌─ Remote ──────────┐ ┌─ Never tile ──────────────────────────────┐
-│  │                 + │ │ [■ Spotify.exe  ×]                      + │
-│  └───────────────────┘ └───────────────────────────────────────────┘
-│  C:\Users\you\AppData\Roaming\ktwm\config.toml                     │
-└────────────────────────────────────────────────────────────────────┘
-          (every monitor dimmed behind the window)
+┌─ App rules ─────────────────────────────── × ┐
+│ ┌─ 1 ──────── + ┐ ┌─ 2 ──────── + ┐ ┌─ 3 ──────── + ┐
+│ │ [■ Code    ×] │ │               │ │               │
+│ │               │ │               │ │               │
+│ └───────────────┘ └───────────────┘ └───────────────┘
+│ ┌─ 4 ... ┐        ┌─ 5 ... ┐        ┌─ 6 ... ┐
+│ ┌─ 7 ──────── + ┐ ┌─ 8 ──────── + ┐ ┌─ 9 ──────── + ┐
+│ │               │ │ [■ ms-teams×] │ │ [■ olk     ×] │
+│ │               │ │               │ │ [■ OUTLOOK…×] │
+│ └───────────────┘ └───────────────┘ └───────────────┘
+│
+│ Other
+│ ┌─ Remote ─── + ┐ ┌─ Never tile + ┐
+│ │               │ │ [■ Spotify ×] │
+│ └───────────────┘ └───────────────┘
+│ C:\Users\you\AppData\Roaming\ktwm\config.toml
+│ Saved: ms-teams.exe goes to workspace 8
+└──────────────────────────────────────────────┘
+       (every monitor dimmed behind the window)
 ```
 
 - **Chips:** an app's icon (when it is running; a generic icon otherwise, since a rule holds only
-  the file name) and its executable. A rule with a `class` shows `exe · class`; one with
-  `windows = "all"` adds `(all)`. One chip per rule, so an app with two rules shows twice.
-- **Squares** grow a scroll if they hold more chips than fit; in practice a square holds one to
-  three apps.
+  the file name) and its executable without `.exe`, so it fits. A rule with a `class` shows
+  `name · class`; one for the first window only adds `(first)`. One chip per rule, so an app with
+  two rules shows twice.
+- **Squares** are true squares, all the same size (132 px at 100%: after the first live test, the
+  wide tiles became smaller, equal squares, and the remote workspace and never tile were set apart
+  under "Other"). Each shows three chips, then `+N more`; in practice a square holds one to three
+  apps.
 - **Colours** follow the bar: dark greys, white text. No light theme in the first version.
-- **Size:** about 720 × 560 px at 100%, scaled with the monitor's DPI, centered on the focused
-  monitor.
+- **Size:** 460 × 680 px at 100%, scaled with the monitor's DPI, centered on the focused
+  monitor. It fits a 1080p screen at 150% (688 px of work area, at 96 DPI).
 - The file's path at the bottom says which file the window edits (`--config` included).
 
 ## Opening and closing
@@ -97,8 +106,10 @@ From the discussion on 2026-12-11:
   the focus (allowed: the user just pressed a key or clicked the tray). It stays until closed; it
   does not close when it loses focus.
 - **Close:** `Esc`, its `×`, a click on the dim, the hotkey, or tray `App rules…` again. Then ktwm
-  reloads the rules (as `Alt+Shift+R` does, without the full rescan), applies changed rules to
-  open windows (below), and gives focus back to the window that had it, if it is still on screen.
+  reloads the rules and rescans as `Alt+Shift+R` does, but judging windows as events do
+  (`Context::Event`), so closing the window never un-maximizes anything; applies changed rules to
+  open windows (below), and gives focus back to the window that had it, if it is still on screen
+  (or focuses the shown workspace when that window was moved to a hidden one).
 - **Pause and quit** work while it is open: quit closes it and exits as usual (every edit is
   already saved); pause closes it first. While paused the window can still open; closing it only
   saves and reloads, and resuming places windows by the rules, as startup does.
@@ -119,7 +130,7 @@ it, so a rule would catch all of them ([compatibility](../compatibility.md#known
 Choosing an app in square T (a workspace, the remote workspace, or never tile):
 
 | The file already has | Result |
-|---|---|
+| --- | --- |
 | No rule for the app | A new `[[rules]]` table at the end: `exe` and `workspace = T` (or `float = true`) |
 | A rule for the app without `class` | That rule is changed in place to T. Its comments stay; `windows` is dropped when T is never tile |
 | Only rules with a `class` for the app | A new rule without `class` at the end. The class rules stay above it, so they still win for their windows |
@@ -161,8 +172,9 @@ counts as changed when its `exe`, `class` and target are new, or its target chan
 
 - For each changed **workspace** rule, the windows ktwm lists that the rule now matches (tiled or
   parked; not minimized or maximized ones) move to the target workspace on their own monitor, like
-  `Ctrl+Alt+Shift+N`; parked if that workspace is hidden. With `windows = "first"` only one moves:
-  the one highest in z-order, the same pick as at startup.
+  `Ctrl+Alt+Shift+N`; parked if that workspace is hidden. Rules made in the window have
+  `windows = "all"`, so every one moves; for a hand-written rule with `windows = "first"` only one
+  moves: the one highest in z-order, the same pick as at startup.
 - A changed rule to the **remote workspace** moves the windows as a rule does when they open: they
   float there, and the monitor does not switch.
 - **Never tile** rules apply as they do after `Alt+Shift+R` today: the windows float where they
@@ -175,17 +187,22 @@ counts as changed when its `exe`, `class` and target are new, or its target chan
 ## Architecture
 
 - **Engine (platform-free, unit-tested):**
-  - `src/engine/rules_edit.rs` (new): the edits above on a `toml_edit::DocumentMut`: add or move an
+  - `src/engine/rules/edit.rs`: the edits above on a `toml_edit::DocumentMut`: add or move an
     app to a target, remove rule N, and the comment handling. Each returns the new text, which is
-    then checked with `Rules::parse`.
-  - `src/engine/rules_view.rs` (new): what the window shows: squares, chips, the picker's entries,
+    then checked with `Rules::parse`. Removing takes the rule as the window showed it and refuses
+    when the file has another rule at that place (it was edited by hand meanwhile).
+  - `src/engine/rules_window.rs`: what the window shows: squares, chips, the app list's entries,
     and the layout (rects for squares, chips, `+`, `×`, the list) from the window size and DPI,
     with hit-testing. Painting stays in `win32`, so most of the window is testable.
-  - `src/engine/model`: "rules changed": which listed windows move, from the old and new rules.
-- **Win32 (`src/win32/rules_window.rs`, new):** the dim windows, the popup, painting with GDI
-  (double-buffered to avoid flicker), mouse and keyboard input, app icons (`SHGetFileInfoW` on the
-  process's full path, which `window.rs` already reads with `QueryFullProcessImageNameW`), and the
-  Open dialog (`GetOpenFileNameW`, feature `Win32_UI_Controls_Dialogs`).
+  - `Rules::changed_since` (`rules.rs`) and `Model::reroute` (`model/route.rs`): which rules
+    changed, and which listed windows they move.
+- **Win32:** `src/win32/rules_window.rs` (the dims, the popup, mouse and keyboard input, edits and
+  the Open dialog: `GetOpenFileNameW`, feature `Win32_UI_Controls_Dialogs`),
+  `rules_window/paint.rs` (GDI, double-buffered to avoid flicker) and `rules_window/icons.rs` (app
+  icons with `SHDefExtractIconW` from the process's full path, which `window.rs` reads with
+  `QueryFullProcessImageNameW`). `config.rs` saves the file (temporary file, then a rename).
+  `runtime/rules.rs` gathers what the window needs when it opens and applies the rules when it
+  closes; `app.rs` opens and closes it outside the runtime's borrow.
 - **Threading:** the window is modeless, so it runs no modal loop of its own and its messages come
   through ktwm's message loop like the bar's. The Open dialog and the tray menu do run modal loops:
   they open from the window procedure, outside any borrow of the runtime, as `src/win32/alert.rs`
@@ -236,7 +253,7 @@ New `windows` features: `Win32_UI_Controls_Dialogs` (the Open dialog). `SHGetFil
 - **A UI library** (Slint, egui) or **WebView2**. A modern look, but a large dependency for nine
   squares.
 - **A CLI only** (`ktwm rules add/remove`, `ktwm rules pick`). The smallest change, but not what
-  the user wants to use day to day. Still possible later on `rules_edit.rs`.
+  the user wants to use day to day. Still possible later on `rules/edit.rs`.
 - **Saving on close** instead of on every change. One write, and a Cancel would be possible, but a
   crash or a quit with the window open loses the edits.
 
@@ -245,19 +262,20 @@ New `windows` features: `Win32_UI_Controls_Dialogs` (the Open dialog). `SHGetFil
 - Keyboard: `Esc` only. No Tab navigation and no screen-reader support in the first version (the
   window is painted, not built from controls).
 - An app that is not running shows a generic icon.
-- Rules with `class` or `windows = "all"` can be removed and moved, but are made in the file.
+- Rules with `class` or `windows = "first"` can be removed and moved, but are made in the file.
 
 ## Code changes
 
 - `Cargo.toml`: `toml_edit`; the `Win32_UI_Controls_Dialogs` feature.
-- Engine: `rules_edit.rs`, `rules_view.rs`, the "rules changed" step in the model, the new command
-  and tray item.
-- Win32: `rules_window.rs`; `runtime.rs` (open, close, drop commands while open, reload and apply
-  on close); `tray.rs` (the item); `app.rs` (window classes).
-- Docs, with the code: `AGENTS.md` (done with this note), `README.md`, `docs/configuration.md`
-  (the window; ktwm writes the file), `docs/controls.md` (`Alt+Shift+S`, the tray item),
-  `docs/security-and-privacy.md`, [tray.md](tray.md), [rules.md](rules.md), the `ktwm-setup`
-  skill.
+- Engine: `rules/edit.rs`, `rules_window.rs`, `Rules::changed_since`, `Model::reroute`, the new
+  command and tray item.
+- Win32: `rules_window.rs` and its `paint.rs` and `icons.rs`; `runtime.rs` (`rescan_with`, which
+  takes the context and the changed rules); `runtime/rules.rs` (open and close);
+  `app.rs` (the hotkey, dropping other commands while open, the close messages);
+  `window.rs` (`exe_path_of`); `config.rs` (`read`, `save`).
+- Docs: `AGENTS.md`, `README.md`, `docs/configuration.md` (The rules window; ktwm writes the
+  file), `docs/controls.md` (`Alt+Shift+S`, the tray item), `docs/limitations.md`,
+  `docs/security-and-privacy.md`, `docs/development.md`, the `ktwm-setup` skill.
 
 ## Testing
 
@@ -275,3 +293,23 @@ New `windows` features: `Win32_UI_Controls_Dialogs` (the Open dialog). `SHGetFil
   on 1 and check it parks on 3 when the window closes; remove the rule; add a float rule; a file
   with an error opens read-only; two monitors at different scales; quit with the window open; then
   compare `ktwm list --rects` before and after.
+
+## Live test (2026-12-11)
+
+Run 1: `ktwm.exe --exit-after 180 --config <scratch file>`, two monitors, three Notepad windows,
+the user's apps open. The user opened the window with `Alt+Shift+S` and the tray, added
+`notepad.exe` to 3 and `Code.exe` to 2, removed Notepad's rule and added it again. On each close
+the app's topmost window moved to its workspace and focus went to the shown workspace; the
+scratch file held exactly the two rules, with its comment kept. Every window was back at its
+recorded frame afterwards and no recovery file was left. Changes made after it: every window of
+the app moves (decision 9); equal, smaller squares with "Other" set apart; an edit that changes
+nothing no longer rewrites the file.
+
+Run 2, the same setup with the new layout: adding `notepad.exe` to 3 moved all three Notepads
+there on close; two Notepads opened later joined workspace 3 while another workspace was shown,
+and focus stayed put; moving Notepad to Never tile changed its rule in place, and `×` removed it,
+leaving the scratch file as it started. The windows still open were restored exactly (the
+Notepads were closed during the run) and no recovery file was left.
+
+Still to run: Browse for an app…, a file with an error, two monitors at different scales, quit
+with the window open.

@@ -18,6 +18,7 @@ exits without moving any window.
 | `Alt+Shift+T` | Switch every monitor to the next [layout](#layout): from the default to dwindle mode, and back. The remote workspace stays floating |
 | `Alt+Shift+Space` | Float the focused tiled window (it keeps its position), or tile a window you floated this way. Windows floated for another reason (dialogs, admin windows) stay floating, and so do windows on the remote workspace |
 | `Alt+Shift+R` | Read the [config file](configuration.md) again, then re-scan windows and re-tile every monitor, un-maximizing and tiling maximized windows |
+| `Alt+Shift+S` | Open the [rules window](configuration.md#the-rules-window), where you choose which app opens on which workspace; press again to close it. While it is open, only this key, `Alt+Shift+P` and `Alt+Shift+Q` work |
 | `Alt+Shift+P` | Pause: restore every window and stop tiling. Press again to resume |
 | `Alt+Shift+Q` | Quit: restore every window, then exit |
 | `Alt+Shift+1` … `Alt+Shift+9` | Show workspace 1–9 on the focused monitor ([Workspaces](#workspaces)) |
@@ -196,8 +197,9 @@ stays in `ktwm.exe`; `ktwmw.exe` refuses them with a message box.
 
 - **Tray icon**: both `ktwm.exe` and `ktwmw.exe` show an icon in the notification area (it may
   sit in the overflow behind `^`). Its tooltip reads `ktwm`, or `ktwm (paused)`. Clicking it (left
-  or right) opens a menu with **Pause** (**Resume** while paused) and **Quit**, which do what
-  `Alt+Shift+P` and `Alt+Shift+Q` do: both restore every window. The icon comes back by itself
+  or right) opens a menu with **App rules…**, **Pause** (**Resume** while paused) and **Quit**,
+  which do what `Alt+Shift+S`, `Alt+Shift+P` and `Alt+Shift+Q` do: the first opens the
+  [rules window](configuration.md#the-rules-window), the other two restore every window. The icon comes back by itself
   after Explorer restarts. If ktwm is killed, Windows leaves its icon behind until the pointer
   passes over it.
 - **Errors**: `ktwmw.exe` writes no log. Errors you must act on appear in a message box: ktwm is

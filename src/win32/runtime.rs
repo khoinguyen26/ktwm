@@ -16,8 +16,8 @@ use super::{set_timer, timer};
 use crate::engine::bar::{height_for_dpi, labels, split};
 use crate::engine::{
     Command, Context, Decision, FloatReason, FloatToggle, FocusChange, LayoutParams, Model,
-    MonitorId, MonitorKey, Rect, Rules, Seen, Size, WindowId, Workspace, classify, off_screen,
-    parking_spot,
+    MonitorId, MonitorKey, Rect, Route, RuleId, Rules, Seen, Size, WindowId, Workspace, classify,
+    off_screen, parking_spot,
 };
 use crate::list::format_rect;
 
@@ -88,6 +88,10 @@ pub struct Runtime {
     /// New windows that a rule parked on a hidden workspace, and when: focus does not follow
     /// them there for [`ROUTED_FOCUS`].
     routed: HashMap<WindowId, Instant>,
+    /// While the rules window is open: the rules from before it opened, to tell which changed,
+    /// and the window that had focus, to focus it again when it closes (`runtime/rules.rs`).
+    rules_before: Option<Rules>,
+    rules_focus: Option<WindowId>,
 }
 
 impl Runtime {
@@ -111,6 +115,8 @@ impl Runtime {
             rules,
             config,
             routed: HashMap::new(),
+            rules_before: None,
+            rules_focus: None,
         }
     }
 
@@ -127,6 +133,13 @@ impl Runtime {
     /// Re-reads monitors and every top-level window, adopts what is tileable (un-maximizing
     /// maximized windows), and applies the layout. Startup, `Alt+Shift+R`, display changes.
     pub fn rescan(&mut self) {
+        self.rescan_with(Context::Scan, &[]);
+    }
+
+    /// [`Runtime::rescan`], judging windows in `context`, and moving the windows that `changed`
+    /// rules match to their workspaces (the rules window closed). The rules window uses
+    /// [`Context::Event`], so closing it does not un-maximize windows as `Alt+Shift+R` does.
+    fn rescan_with(&mut self, context: Context, changed: &[RuleId]) {
         if self.paused {
             return;
         }
@@ -178,7 +191,7 @@ impl Runtime {
         let seen: Vec<Seen> = scan(&self.monitors)
             .into_iter()
             .map(|s| {
-                let decision = classify(&s.facts, Context::Scan, &self.rules);
+                let decision = classify(&s.facts, context, &self.rules);
                 Seen {
                     window: s.id,
                     monitor: self.seen_on(&s),
@@ -195,6 +208,21 @@ impl Runtime {
             .map(|s| s.window)
             .collect();
         self.model.sync(&seen);
+        if !changed.is_empty() {
+            let matched: Vec<(WindowId, Route)> = seen
+                .iter()
+                .filter_map(|s| s.route.map(|r| (s.window, r)))
+                .collect();
+            for id in self.model.reroute(&matched, changed) {
+                let exe = exe_of(id).unwrap_or_else(|| "?".into());
+                let workspace = self
+                    .model
+                    .workspace_of(id)
+                    .map(|(_, w)| w)
+                    .unwrap_or_default();
+                eprintln!("ktwm: moved {id} ({exe}) to workspace {workspace} (its rule changed)");
+            }
+        }
         self.return_floated(&floated);
         self.report_moves(&before, "scan");
         place::forget_closed();
@@ -611,6 +639,8 @@ impl Runtime {
         match command {
             Command::Quit => return Flow::Quit,
             Command::Pause => self.toggle_pause(),
+            // Opened and closed by the window procedure, outside the runtime (`app.rs`).
+            Command::RulesWindow => {}
             _ if self.paused => {}
             Command::Retile => {
                 self.reload_config();

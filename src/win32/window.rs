@@ -99,6 +99,13 @@ pub fn exe_of(id: WindowId) -> Option<String> {
     exe_name(process_id(hwnd(id)))
 }
 
+/// The full path of the executable that owns a window, for its icon (the rules window). Never
+/// logged.
+#[must_use]
+pub fn exe_path_of(id: WindowId) -> Option<String> {
+    with_process(process_id(hwnd(id)), image_path).flatten()
+}
+
 fn top_level() -> Vec<HWND> {
     let mut list: Vec<HWND> = Vec::new();
     // SAFETY: `collect` only pushes onto `list` through the LPARAM, which points at a live local
@@ -259,6 +266,10 @@ fn with_process<T>(pid: u32, f: impl FnOnce(HANDLE) -> T) -> Option<T> {
 }
 
 fn image_name(process: HANDLE) -> Option<String> {
+    image_path(process).and_then(|path| path.rsplit('\\').next().map(str::to_owned))
+}
+
+fn image_path(process: HANDLE) -> Option<String> {
     let mut buf = [0u16; 1024];
     let mut len = buf.len() as u32;
     // SAFETY: writes at most `len` UTF-16 units into `buf` and the written length into `len`.
@@ -272,8 +283,7 @@ fn image_name(process: HANDLE) -> Option<String> {
     }
     .ok()?;
     let len = usize::try_from(len).unwrap_or(0).min(buf.len());
-    let path = utf16(&buf[..len]);
-    path.rsplit('\\').next().map(str::to_owned)
+    Some(utf16(&buf[..len]))
 }
 
 /// Whether the process runs elevated (as administrator). False when its token cannot be read.

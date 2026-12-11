@@ -6,6 +6,8 @@
 //! suspended. So an app's later windows (a meeting, a message) open where the user is, and once
 //! all its windows have closed, the next one is routed again.
 
+use std::collections::HashSet;
+
 use super::{Model, MonitorId, WindowId};
 use crate::engine::rules::{Route, RuleId};
 use crate::engine::workspace::Workspace;
@@ -29,6 +31,32 @@ impl Model {
             (Some(workspace), Some(monitor)) => self.push_to(window, monitor, workspace),
             _ => self.add(window, monitor),
         }
+    }
+
+    /// The rules window closed after `changed` rules were added or changed: moves the windows
+    /// they match to their workspaces on their own monitors, as `Ctrl+Alt+Shift+N` does
+    /// (`docs/design/rules-window.md` › Applying rules to open windows). `matched` holds windows
+    /// with the workspace rule each matches, in z-order (topmost first). A rule for an app's
+    /// first window moves only the topmost of them that is tiled or parked; minimized,
+    /// maximized and floating windows, and those waiting for a detached monitor, stay. Returns
+    /// the windows moved.
+    pub fn reroute(&mut self, matched: &[(WindowId, Route)], changed: &[RuleId]) -> Vec<WindowId> {
+        let mut done = HashSet::new();
+        let mut moved = Vec::new();
+        for &(window, route) in matched {
+            if !changed.contains(&route.rule)
+                || (!route.all && done.contains(&route.rule))
+                || !self.is_tiled(window)
+                || self.is_detached(window)
+            {
+                continue;
+            }
+            done.insert(route.rule);
+            if self.send(window, route.workspace) {
+                moved.push(window);
+            }
+        }
+        moved
     }
 
     /// Remembers which workspace rule `window` matches, or that it matches none.
@@ -88,6 +116,15 @@ mod tests {
         })
     }
 
+    /// Rule `rule` routes to workspace `number`, every window with `all`.
+    fn to(rule: usize, number: u8, all: bool) -> Route {
+        Route {
+            rule: RuleId(rule),
+            workspace: n(number),
+            all,
+        }
+    }
+
     fn every(rule: usize, number: u8) -> Option<Route> {
         first(rule, number).map(|r| Route { all: true, ..r })
     }
@@ -116,6 +153,71 @@ mod tests {
             route,
             floated: false,
         }
+    }
+
+    #[test]
+    fn a_changed_rule_moves_the_apps_topmost_listed_window() {
+        let mut model = model();
+        assert!(model.add(w(2), Some(M1)));
+        assert!(model.add(w(3), Some(M1)));
+        assert!(model.suspend(w(2), None), "minimized: stays");
+        let matched = [
+            (w(2), to(0, 8, false)),
+            (w(3), to(0, 8, false)),
+            (w(1), to(0, 8, false)),
+        ];
+        assert_eq!(model.reroute(&matched, &[RuleId(0)]), vec![w(3)]);
+        assert_eq!(model.workspace_of(w(3)), Some((M1, n(8))));
+        assert!(model.is_parked(w(3)));
+        assert_eq!(
+            model.workspace_of(w(1)),
+            Some((M1, n(1))),
+            "first window only"
+        );
+        assert_eq!(model.workspace_of(w(2)), Some((M1, n(1))));
+    }
+
+    #[test]
+    fn a_changed_rule_for_every_window_moves_them_all_and_unchanged_rules_move_none() {
+        let mut model = model();
+        assert!(model.add(w(2), Some(M2)));
+        let all = to(1, 3, true);
+        let matched = [(w(1), all), (w(2), all)];
+        assert!(
+            model.reroute(&matched, &[RuleId(0)]).is_empty(),
+            "rule 1 did not change"
+        );
+        assert_eq!(model.reroute(&matched, &[RuleId(1)]), vec![w(1), w(2)]);
+        assert_eq!(model.workspace_of(w(1)), Some((M1, n(3))));
+        assert_eq!(
+            model.workspace_of(w(2)),
+            Some((M2, n(3))),
+            "each on its own monitor"
+        );
+    }
+
+    #[test]
+    fn a_window_already_on_its_workspace_counts_as_the_first() {
+        let mut model = model();
+        assert!(model.add(w(2), Some(M1)));
+        let to_one = to(0, 1, false);
+        assert!(
+            model
+                .reroute(&[(w(1), to_one), (w(2), to_one)], &[RuleId(0)])
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_changed_rule_to_the_remote_workspace_moves_the_window_there() {
+        let mut model = model();
+        let remote = to(0, 0, false);
+        assert_eq!(model.reroute(&[(w(1), remote)], &[RuleId(0)]), vec![w(1)]);
+        assert!(model.on_remote(w(1)));
+        assert!(
+            placed(&model).is_empty(),
+            "windows on the remote workspace float"
+        );
     }
 
     #[test]
