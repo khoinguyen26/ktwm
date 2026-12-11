@@ -50,6 +50,13 @@ Live checks still owed by finished features:
 
 Each feature starts with a design note in [design/](design/) that the user accepts before code.
 
+Accepted, to build next:
+
+- **Rules window** ([rules-window.md](design/rules-window.md), accepted 2026-12-11): workspaces as
+  squares, `+` to add an app and `×` to remove its rule, the rest of the screen dimmed; opened from
+  the tray or `Alt+Shift+S`. ktwm edits the config file in place (`toml_edit`), and rules added or
+  changed apply to open windows when it closes.
+
 In no fixed order, each needing a discussion first because AGENTS.md lists it out of scope or it
 changes an invariant:
 
@@ -75,8 +82,10 @@ changes an invariant:
   for diagnostics, run `ktwm.exe` in a terminal.
 - **ktwm never creates its own startup entry**: the Startup-folder shortcut is documented, and the
   user makes it.
-- **Dependencies**: `windows`, `serde`, `toml`. The icon is compiled by `build.rs` without
-  `rc.exe` or a new crate. Ask before adding any other.
+- **ktwm writes the config file only from the rules window**, in place, keeping comments, and
+  only its `[[rules]]` tables.
+- **Dependencies**: `windows`, `serde`, `toml`, `toml_edit`. The icon is compiled by `build.rs`
+  without `rc.exe` or a new crate. Ask before adding any other.
 
 ## How work happens
 

@@ -9,7 +9,8 @@ Run ktwm all day without a console window: start it with Windows, see that it is
 pause or quit it with the mouse. Every way out still restores windows.
 
 Not in scope (AGENTS.md › Scope): menu items other than pause and quit, notifications or balloon
-tips, a settings window, a log file, ktwm writing its own startup entry, auto-update.
+tips, a settings window (later accepted as the [rules window](rules-window.md), with an
+`App rules…` menu item), a log file, ktwm writing its own startup entry, auto-update.
 
 ## Decisions so far
 
