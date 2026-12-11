@@ -111,9 +111,58 @@ pub fn place(rect: Rect, labels: &[Label], inset: i32) -> Bar {
     Bar { rect, cells }
 }
 
+/// How a label is drawn (`docs/design/clickable-bar.md` › Hover and press).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Look {
+    /// Grey text on the bar.
+    Plain,
+    /// The pointer is over it: white text on a dim block.
+    Hover,
+    /// The left button is down on it and the pointer still over it: a brighter block. Releasing
+    /// now clicks it.
+    Pressed,
+    /// The workspace the monitor shows: white text on the brightest block, whatever the mouse
+    /// does (clicking it does nothing).
+    Shown,
+}
+
+/// How `label` is drawn when the pointer is over the label `hovered` (if any) and the left button
+/// went down on the label `pressed` (if any) of the same bar. While the button is down only the
+/// pressed label lights up, and only while the pointer is still over it: sliding off shows that
+/// releasing will not click.
+#[must_use]
+pub fn look(label: Label, hovered: Option<Workspace>, pressed: Option<Workspace>) -> Look {
+    let under = hovered == Some(label.workspace);
+    if label.shown {
+        Look::Shown
+    } else if pressed.is_some() {
+        if under && pressed == hovered {
+            Look::Pressed
+        } else {
+            Look::Plain
+        }
+    } else if under {
+        Look::Hover
+    } else {
+        Look::Plain
+    }
+}
+
+/// The workspace whose cell holds the point `(x, y)`, relative to the bar's top-left corner, as
+/// the bar receives a click. `cells` pairs each placed cell with its label. A cell covers its
+/// left and top edges but not its right and bottom ones, so cells side by side never share a
+/// pixel.
+#[must_use]
+pub fn hit(cells: &[(Rect, Label)], x: i32, y: i32) -> Option<Workspace> {
+    cells
+        .iter()
+        .find(|(cell, _)| x >= cell.x && x < cell.right() && y >= cell.y && y < cell.bottom())
+        .map(|(_, label)| label.workspace)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{BAR_HEIGHT, Label, height_for_dpi, labels, place, scale, split};
+    use super::{BAR_HEIGHT, Label, Look, height_for_dpi, hit, labels, look, place, scale, split};
     use crate::engine::{Rect, Workspace};
 
     fn ws(n: u8) -> Workspace {
@@ -249,5 +298,67 @@ mod tests {
         );
         // Room for one square only: RDP is dropped rather than squeezed.
         assert_eq!(place(Rect::new(0, 0, 60, 24), &got, 8).cells.len(), 1);
+    }
+
+    #[test]
+    fn a_click_finds_the_label_under_it() {
+        let got = labels(ws(4), &[ws(2), Workspace::REMOTE]);
+        let bar = place(Rect::new(0, 0, 1000, 24), &got, 8);
+        let cells: Vec<(Rect, Label)> = bar.cells.into_iter().zip(got).collect();
+        // Cells: 2 at 452..476, 4 at 476..500, RDP at 500..548.
+        assert_eq!(hit(&cells, 452, 0), Some(ws(2)));
+        assert_eq!(hit(&cells, 475, 23), Some(ws(2)));
+        assert_eq!(hit(&cells, 476, 12), Some(ws(4)));
+        assert_eq!(hit(&cells, 547, 12), Some(Workspace::REMOTE));
+    }
+
+    #[test]
+    fn a_click_beside_the_labels_finds_nothing() {
+        let got = labels(ws(1), &[]);
+        let bar = place(Rect::new(0, 0, 1000, 24), &got, 8);
+        let cells: Vec<(Rect, Label)> = bar.cells.into_iter().zip(got).collect();
+        // One cell at 488..512.
+        assert_eq!(hit(&cells, 488, 12), Some(ws(1)));
+        assert_eq!(hit(&cells, 500, 24), None);
+        assert_eq!(hit(&cells, 500, -1), None);
+        assert_eq!(hit(&cells, 487, 12), None);
+        assert_eq!(hit(&cells, 512, 12), None);
+        assert_eq!(hit(&[], 0, 0), None);
+    }
+
+    #[test]
+    fn hovering_lights_up_the_label_under_the_pointer() {
+        let two = Label {
+            workspace: ws(2),
+            shown: false,
+        };
+        assert_eq!(look(two, None, None), Look::Plain);
+        assert_eq!(look(two, Some(ws(2)), None), Look::Hover);
+        assert_eq!(look(two, Some(ws(3)), None), Look::Plain);
+    }
+
+    #[test]
+    fn a_pressed_label_lights_up_only_while_the_pointer_stays_on_it() {
+        let two = Label {
+            workspace: ws(2),
+            shown: false,
+        };
+        assert_eq!(look(two, Some(ws(2)), Some(ws(2))), Look::Pressed);
+        // Slid off the bar, or onto another label: releasing will not click.
+        assert_eq!(look(two, None, Some(ws(2))), Look::Plain);
+        assert_eq!(look(two, Some(ws(3)), Some(ws(2))), Look::Plain);
+        // Pressed elsewhere and slid onto this one: no hover either.
+        assert_eq!(look(two, Some(ws(2)), Some(ws(3))), Look::Plain);
+    }
+
+    #[test]
+    fn the_shown_workspace_ignores_the_mouse() {
+        let shown = Label {
+            workspace: ws(4),
+            shown: true,
+        };
+        assert_eq!(look(shown, None, None), Look::Shown);
+        assert_eq!(look(shown, Some(ws(4)), None), Look::Shown);
+        assert_eq!(look(shown, Some(ws(4)), Some(ws(4))), Look::Shown);
     }
 }

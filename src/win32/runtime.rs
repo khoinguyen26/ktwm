@@ -32,6 +32,7 @@ const ROUTED_FOCUS: Duration = Duration::from_secs(5);
 
 mod monitors;
 mod rules;
+mod workspaces;
 
 /// Whether a decision puts a window on a workspace: tiled, or floating on the remote workspace.
 fn listed(decision: Decision) -> bool {
@@ -678,7 +679,9 @@ impl Runtime {
                 eprintln!("ktwm: layout: {mode}");
                 self.apply(true);
             }
-            Command::ShowWorkspace(workspace) => self.show_workspace(workspace),
+            Command::ShowWorkspace(workspace) => {
+                self.show_workspace(self.focused_monitor(), workspace);
+            }
             Command::SendToWorkspace(workspace) => self.send_to_workspace(workspace),
             Command::FocusMonitor(direction) => self.focus_monitor(direction),
             Command::SendToMonitor(direction) => self.send_to_monitor(direction),
@@ -694,68 +697,6 @@ impl Runtime {
         // ktwm's own focus changes may not come back as events (the hooks skip its process).
         self.foreground = place::foreground();
         Flow::Continue
-    }
-
-    /// `Alt+Shift+N`: shows workspace N on the focused monitor and focuses the window that had
-    /// focus there last (or its first window, or the desktop when it is empty).
-    fn show_workspace(&mut self, workspace: Workspace) {
-        let monitor = self.focused_monitor();
-        let Some(old) = self.model.shown(monitor) else {
-            return;
-        };
-        if let Some(fg) = place::foreground()
-            && self.model.workspace_of(fg) == Some((monitor, old))
-        {
-            self.last_focus.insert((monitor, old), fg);
-        }
-        if !self.model.show(monitor, workspace) {
-            return;
-        }
-        eprintln!(
-            "ktwm: monitor {} shows workspace {workspace}",
-            self.monitor_number(monitor)
-        );
-        self.apply(true);
-        self.focus_workspace(monitor, workspace);
-    }
-
-    /// `Ctrl+Alt+Shift+N`: moves the focused tiled window to workspace N on its monitor and
-    /// focuses another window of the workspace it left.
-    fn send_to_workspace(&mut self, workspace: Workspace) {
-        let Some(fg) = place::foreground() else {
-            return;
-        };
-        let Some((monitor, from)) = self.model.workspace_of(fg) else {
-            return;
-        };
-        if !self.model.is_tiled(fg) || !self.model.send(fg, workspace) {
-            return;
-        }
-        let exe = exe_of(fg).unwrap_or_else(|| "?".into());
-        eprintln!("ktwm: moved {fg} ({exe}) to workspace {workspace}");
-        self.apply(true);
-        self.focus_workspace(monitor, from);
-    }
-
-    /// Focuses the window last focused on `workspace` if it is still there, else its first
-    /// window, else the desktop, so typing never goes to a parked window. Not in a dry run.
-    fn focus_workspace(&self, monitor: MonitorId, workspace: Workspace) {
-        if self.dry_run || self.model.shown(monitor) != Some(workspace) {
-            return;
-        }
-        let windows = self.model.tiled(monitor);
-        let target = self
-            .last_focus
-            .get(&(monitor, workspace))
-            .filter(|w| windows.contains(w))
-            .or_else(|| windows.first());
-        let focused = match target {
-            Some(&window) => place::focus(window),
-            None => place::focus_desktop(),
-        };
-        if !focused {
-            eprintln!("ktwm: Windows did not allow changing focus");
-        }
     }
 
     /// The monitor workspace keys act on: the focused tiled window's, else the one under the

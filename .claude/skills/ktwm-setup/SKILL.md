@@ -55,7 +55,7 @@ Workspaces are per monitor and need no setup: all windows start on workspace 1. 
 workspaces are parked off-screen but stay in the taskbar and `Alt+Tab`; activating one shows its
 workspace.
 A bar across the top of each monitor lists the workspace it shows (highlighted) and the other
-workspaces that hold windows; tiles start below it. It is display only.
+workspaces that hold windows; tiles start below it. Left-click a number to show that workspace.
 
 The tray icon's menu (both programs) has App rules…, Pause/Resume and Quit, the same as
 `Alt+Shift+S`, `Alt+Shift+P` and `Alt+Shift+Q`. App rules (`docs/configuration.md`) are easiest

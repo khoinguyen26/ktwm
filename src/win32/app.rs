@@ -20,6 +20,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{BOOL, w};
 
 use super::alert::{self, WM_APP_ALERT, alert};
+use super::bar::WM_APP_BAR_CLICK;
 use super::hooks;
 use super::rules_window::{self, WM_APP_RULES_CLOSE, WM_APP_RULES_CLOSED};
 use super::runtime::{Flow, Runtime};
@@ -29,8 +30,9 @@ use crate::cli::RunOptions;
 use crate::config;
 use crate::engine::{Command, Rules};
 
-/// Posted by the console handler (another thread): restore and quit. `WM_APP + 2` to `+ 5` are
-/// [`WM_APP_ALERT`], [`WM_APP_TRAY`], [`WM_APP_RULES_CLOSED`] and [`WM_APP_RULES_CLOSE`].
+/// Posted by the console handler (another thread): restore and quit. `WM_APP + 2` to `+ 6` are
+/// [`WM_APP_ALERT`], [`WM_APP_TRAY`], [`WM_APP_RULES_CLOSED`], [`WM_APP_RULES_CLOSE`] and
+/// [`WM_APP_BAR_CLICK`].
 const WM_APP_QUIT: u32 = WM_APP + 1;
 
 thread_local! {
@@ -263,6 +265,17 @@ unsafe extern "system" fn window_proc(
             }
         }
         WM_APP_ALERT => alert::show_pending(),
+        // A label clicked on a bar: the same switch as the workspace key, on that bar's monitor.
+        // Not while the rules window is open, like the workspace keys.
+        WM_APP_BAR_CLICK if !QUITTING.get() && !rules_window::is_open() => {
+            let (bar, number) = (
+                HWND(wparam.0 as *mut _),
+                u8::try_from(lparam.0).unwrap_or(u8::MAX),
+            );
+            if with_runtime(|rt| rt.bar_clicked(bar, number)).is_none() {
+                repost(window, msg, wparam, lparam);
+            }
+        }
         // Explorer (re)started, or the scale changed, which sets the tray icon's size.
         _ if msg == WM_DPICHANGED || tray::is_taskbar_created(msg) => tray::add(window, paused()),
         WM_TIMER => on_timer(window, wparam.0),

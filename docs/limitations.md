@@ -13,8 +13,9 @@ ktwm is a minimal, pre-MVP tiling window manager:
   is no public API for moving other apps' windows between virtual desktops.
 - **Parked windows stay in the taskbar and `Alt+Tab`**: workspaces hide windows by moving them
   off-screen, so Windows still lists them. Activating one shows its workspace.
-- **A minimal bar**: the workspace bar shows numbers only. It cannot be clicked, hidden, moved,
-  or restyled, and windows you maximize cover it.
+- **A minimal bar**: the workspace bar shows numbers only. A left click on a number shows that
+  workspace; nothing else on it responds. It cannot be hidden, moved, or restyled, and windows you
+  maximize cover it.
 - **Only app rules are configurable**: the [config file](configuration.md) and the rules window
   hold app rules (open an app on a workspace, or float it). Hotkeys, the gap (8 px), the master ratio (50%), and
   the bar's size and colours are fixed at build time.

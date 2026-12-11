@@ -5,7 +5,7 @@ A small tiling window manager for Windows 11, written in Rust.
 ktwm arranges the normal app windows on each monitor: up to three in a **dwindle** layout (each new
 window takes half of the last tile: two side by side, a third under the second), four or more in a
 **grid** of two rows (2+2, 2+3, 3+3, ...); `Alt+Shift+T` switches to dwindle at every count. Each
-monitor has nine workspaces, shown on a bar across its top, and a remote workspace where Remote Desktop and Hyper-V sessions float, never resized. You drive it
+monitor has nine workspaces, shown on a bar across its top (click a number to switch), and a remote workspace where Remote Desktop and Hyper-V sessions float, never resized. You drive it
 with `Alt+Shift` hotkeys. When you pause or quit, every window goes back where it was.
 
 > **Status: pre-MVP.** The docs describe the planned first version.
