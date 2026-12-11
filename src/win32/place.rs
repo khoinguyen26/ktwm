@@ -64,14 +64,18 @@ const ASYNC_MOVE: SET_WINDOW_POS_FLAGS = SET_WINDOW_POS_FLAGS(
 ///
 /// Everything is posted to the window's own thread (`ShowWindowAsync`, `SWP_ASYNCWINDOWPOS`), in
 /// order, so a hung app cannot block ktwm.
-pub fn place(id: WindowId, target: Rect) -> Placed {
+///
+/// `pending` says a move posted moments ago may not have happened yet: the window's current rect
+/// is then stale, so the move is posted even when that rect already matches, and it lands after
+/// the earlier one.
+pub fn place(id: WindowId, target: Rect, pending: bool) -> Placed {
     let handle = hwnd(id);
     record(id);
     let maximized = un_maximize(id);
     // While still maximized these are the maximized rects; the settle pass corrects the borders.
     let window = window_rect(handle);
     let outer = outer_for_visible(target, window, frame(handle));
-    if !maximized && outer == window {
+    if !maximized && !pending && outer == window {
         unpark(id);
         return Placed::Unchanged;
     }

@@ -28,12 +28,13 @@ checked in this order; the first match wins. They are implemented in `src/engine
 | Reason | Rule |
 | --- | --- |
 | `owned` | has an owner (`GetWindow(GW_OWNER)`), such as dialogs and tool palettes, unless it is forced onto the taskbar (`WS_EX_APPWINDOW`) |
+| `elevated` | its process runs as administrator and ktwm does not, so Windows would refuse to move it (see below). App rules do not change this |
 | `rule` | a `float = true` [app rule](configuration.md) matches it. A matching `workspace` rule does not float the window; it skips the `remote` check below, and the remaining rules decide |
 | `remote` | a Remote Desktop session window (`mstsc.exe`, class `TscShellContainerClass`) or Hyper-V VM Connection window (`vmconnect.exe`, class starting `WindowsForms10.Window.`): floats on the [remote workspace](controls.md#remote-workspace). When such a window is maximized or full screen it shows `maximized` or `fullscreen` instead, and it is never un-maximized, not even by a scan |
 | `maximized` | you maximized it while ktwm runs; rejoins the layout at its old place when restored. Windows that are already maximized when ktwm starts, or when you press `Alt+Shift+R`, are un-maximized and tiled instead; pause and quit maximize them again |
 | `fullscreen` | no caption and covers its whole monitor (games, video); rejoins when restored |
 | `not-resizable` | no `WS_THICKFRAME`, such as splash screens and fixed-size dialogs |
-| `unmovable` | ktwm failed to move it, usually because it runs as administrator (see below); kept floating until it closes |
+| `unmovable` | ktwm failed to move it, such as an admin window whose process ktwm could not query; kept floating until it closes |
 | `user` | you floated it with `Alt+Shift+Space` |
 
 **Tiled**: everything else.
@@ -45,8 +46,10 @@ executable, class, and reason. To float it every time, add a `float` rule to you
 
 ## Known App Behaviors
 
-- **Elevated (admin) windows**: Windows blocks an unelevated process from moving them (UIPI). ktwm
-  floats them. To tile them, run ktwm as administrator (your choice; not recommended for daily use).
+- **Elevated (admin) windows**: Windows blocks an unelevated process from moving them (UIPI), so
+  ktwm floats them as `elevated` without trying. Task Manager is the common one: Windows starts it
+  as administrator for administrator accounts, without a UAC prompt. To tile them, run ktwm as
+  administrator (your choice; not recommended for daily use).
 - **Remote Desktop and Hyper-V**: their sessions go to the
   [remote workspace](controls.md#remote-workspace), because resizing their window resizes the
   remote screen. Things to know:
@@ -62,7 +65,7 @@ executable, class, and reason. To float it every time, add a `float` rule to you
   - Moving a full-screen session off its monitor makes the app leave full screen, so ktwm never
     parks one: it covers every workspace until you leave full screen.
   - VM Connection started from an elevated Hyper-V Manager runs as administrator, so ktwm cannot
-    park it and floats it as `unmovable`. Members of the local **Hyper-V Administrators** group
+    park it and floats it as `elevated`. Members of the local **Hyper-V Administrators** group
     can run it unelevated.
   - Other remote clients (Windows App / `msrdc.exe`, VMware, VirtualBox, VNC) are not recognised
     and tile like any app; `Ctrl+Alt+Shift+0` moves one to the remote workspace by hand, and an

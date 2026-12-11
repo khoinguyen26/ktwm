@@ -5,15 +5,17 @@
 //! classified on whatever was read, and gone from the next scan.
 
 use std::ffi::c_void;
+use std::sync::OnceLock;
 
-use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Dwm::{
     DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DWMWINDOWATTRIBUTE, DwmGetWindowAttribute,
 };
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
+use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
 use windows::Win32::System::Threading::{
-    GetCurrentProcessId, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
-    QueryFullProcessImageNameW,
+    GetCurrentProcess, GetCurrentProcessId, OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32,
+    PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GA_ROOT, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetAncestor, GetClassNameW, GetWindow,
@@ -120,13 +122,15 @@ fn inspect(hwnd: HWND, own_pid: u32, monitors: &[Monitor]) -> Scanned {
     let ex_style = window_long(hwnd, GWL_EXSTYLE);
     let pid = process_id(hwnd);
     let monitor = monitor_of(hwnd);
-    let exe = exe_name(pid);
+    let (exe, elevated) =
+        with_process(pid, |p| (image_name(p), is_elevated(p))).unwrap_or((None, false));
     let facts = WindowFacts {
         visible: is_visible(hwnd),
         cloaked: is_cloaked(hwnd),
         class: class_name(hwnd),
         exe: exe.clone().unwrap_or_default(),
         own_process: pid == own_pid,
+        elevated: elevated && !own_elevated(),
         tool_window: ex_style & WS_EX_TOOLWINDOW.0 != 0,
         no_activate: ex_style & WS_EX_NOACTIVATE.0 != 0,
         app_window: ex_style & WS_EX_APPWINDOW.0 != 0,
@@ -239,28 +243,73 @@ fn process_id(hwnd: HWND) -> u32 {
 
 /// The executable's file name (`notepad.exe`), not its full path.
 fn exe_name(pid: u32) -> Option<String> {
+    with_process(pid, image_name).flatten()
+}
+
+/// Runs `f` on a query-only handle to process `pid`; `None` when it cannot be opened.
+fn with_process<T>(pid: u32, f: impl FnOnce(HANDLE) -> T) -> Option<T> {
     if pid == 0 {
         return None;
     }
-    // SAFETY: opens a query-only handle, closed below on every path.
+    // SAFETY: opens a query-only handle, closed below.
     let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
+    let result = f(process);
+    close(process);
+    Some(result)
+}
+
+fn image_name(process: HANDLE) -> Option<String> {
     let mut buf = [0u16; 1024];
     let mut len = buf.len() as u32;
     // SAFETY: writes at most `len` UTF-16 units into `buf` and the written length into `len`.
-    let queried = unsafe {
+    unsafe {
         QueryFullProcessImageNameW(
             process,
             PROCESS_NAME_WIN32,
             PWSTR(buf.as_mut_ptr()),
             &raw mut len,
         )
-    };
-    // SAFETY: `process` is the handle opened above and is not used afterwards.
-    if let Err(err) = unsafe { CloseHandle(process) } {
-        eprintln!("ktwm: CloseHandle failed: {err}");
     }
-    queried.ok()?;
+    .ok()?;
     let len = usize::try_from(len).unwrap_or(0).min(buf.len());
     let path = utf16(&buf[..len]);
     path.rsplit('\\').next().map(str::to_owned)
+}
+
+/// Whether the process runs elevated (as administrator). False when its token cannot be read.
+fn is_elevated(process: HANDLE) -> bool {
+    let mut token = HANDLE::default();
+    // SAFETY: writes one handle into `token`, closed below.
+    if unsafe { OpenProcessToken(process, TOKEN_QUERY, &raw mut token) }.is_err() {
+        return false;
+    }
+    let mut elevation = TOKEN_ELEVATION::default();
+    let mut len = 0u32;
+    // SAFETY: writes at most `size_of::<TOKEN_ELEVATION>()` bytes into `elevation`, the struct
+    // `TokenElevation` documents, and the written length into `len`.
+    let read = unsafe {
+        GetTokenInformation(
+            token,
+            TokenElevation,
+            Some((&raw mut elevation).cast::<c_void>()),
+            size_of::<TOKEN_ELEVATION>() as u32,
+            &raw mut len,
+        )
+    };
+    close(token);
+    read.is_ok() && elevation.TokenIsElevated != 0
+}
+
+/// Whether ktwm itself runs elevated; read once, since it cannot change.
+fn own_elevated() -> bool {
+    static OWN: OnceLock<bool> = OnceLock::new();
+    // SAFETY: a pseudo-handle to the current process; it needs no closing.
+    *OWN.get_or_init(|| is_elevated(unsafe { GetCurrentProcess() }))
+}
+
+fn close(handle: HANDLE) {
+    // SAFETY: a handle this module opened, not used afterwards.
+    if let Err(err) = unsafe { CloseHandle(handle) } {
+        eprintln!("ktwm: CloseHandle failed: {err}");
+    }
 }

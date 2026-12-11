@@ -52,6 +52,9 @@ pub struct WindowFacts {
     pub exe: String,
     /// The window belongs to ktwm's own process.
     pub own_process: bool,
+    /// Its process is elevated (runs as administrator) and ktwm's is not, so Windows refuses to
+    /// move it (User Interface Privilege Isolation). False when the process cannot be queried.
+    pub elevated: bool,
     /// `WS_EX_TOOLWINDOW`.
     pub tool_window: bool,
     /// `WS_EX_NOACTIVATE`.
@@ -93,6 +96,9 @@ pub enum IgnoreReason {
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum FloatReason {
     Owned,
+    /// Runs as administrator while ktwm does not ([`WindowFacts::elevated`]): Windows would
+    /// refuse to move it.
+    Elevated,
     Maximized,
     Fullscreen,
     NotResizable,
@@ -103,7 +109,8 @@ pub enum FloatReason {
     Rule,
     /// Floated with `Alt+Shift+Space`. Set by the model, never by [`classify`].
     User,
-    /// Moving it failed (usually an elevated window). Set by the model, never by [`classify`].
+    /// Moving it failed: an elevated window [`classify`] could not tell was elevated, or Windows
+    /// refused for another reason. Set by the model, never by [`classify`].
     Unmovable,
 }
 
@@ -136,6 +143,7 @@ impl FloatReason {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Owned => "owned",
+            Self::Elevated => "elevated",
             Self::Maximized => "maximized",
             Self::Fullscreen => "fullscreen",
             Self::NotResizable => "not-resizable",
@@ -170,7 +178,8 @@ pub enum Context {
 }
 
 /// Classifies a window. The first matching rule wins: ignore rules, then float rules, then tile.
-/// The user's `rules` come after the ignore rules and `owned`, and before the built-in
+/// The user's `rules` come after the ignore rules, `owned` and `elevated` (ktwm could not move
+/// the window wherever a rule put it), and before the built-in
 /// [`REMOTE_APPS`]: a float rule floats the window, and a workspace rule leaves it to the
 /// remaining rules, skipping the remote check (the user's rule replaces it).
 #[must_use]
@@ -203,6 +212,8 @@ pub fn classify(facts: &WindowFacts, context: Context, rules: &Rules) -> Decisio
     let rule = rules.find(facts).map(|(_, rule)| rule.action);
     if facts.owned && !facts.app_window {
         Float(FloatReason::Owned)
+    } else if facts.elevated {
+        Float(FloatReason::Elevated)
     } else if rule == Some(Action::Float) {
         Float(FloatReason::Rule)
     } else if rule.is_none() && is_remote(facts) {
@@ -386,6 +397,57 @@ mod tests {
             change(&mut facts);
             assert_eq!(both(&facts), floated(reason), "{reason:?}");
         }
+    }
+
+    #[test]
+    fn elevated_windows_float_before_any_move_and_whatever_the_rules_say() {
+        // Task Manager, which Windows starts elevated for administrators, as `ktwm list` showed it.
+        let task_manager = WindowFacts {
+            exe: "Taskmgr.exe".into(),
+            class: "TaskManagerWindow".into(),
+            elevated: true,
+            ..app()
+        };
+        assert_eq!(both(&task_manager), floated(FloatReason::Elevated));
+        let maximized = WindowFacts {
+            elevated: true,
+            ..maximized()
+        };
+        assert_eq!(
+            classify(&maximized, Context::Scan),
+            floated(FloatReason::Elevated),
+            "never adopted: un-maximizing it would be refused too"
+        );
+        let route = "version = 1\n[[rules]]\nexe = \"taskmgr.exe\"\nworkspace = 3\n";
+        assert_eq!(
+            with_rules(&task_manager, route),
+            floated(FloatReason::Elevated)
+        );
+        let vm = WindowFacts {
+            elevated: true,
+            ..vm()
+        };
+        assert_eq!(
+            both(&vm),
+            floated(FloatReason::Elevated),
+            "cannot be parked"
+        );
+    }
+
+    #[test]
+    fn elevated_windows_still_follow_the_ignore_rules_and_owned() {
+        let tool = WindowFacts {
+            elevated: true,
+            tool_window: true,
+            ..app()
+        };
+        assert_eq!(both(&tool), ignored(IgnoreReason::ToolWindow));
+        let dialog = WindowFacts {
+            elevated: true,
+            owned: true,
+            ..app()
+        };
+        assert_eq!(both(&dialog), floated(FloatReason::Owned));
     }
 
     #[test]
@@ -618,6 +680,10 @@ mod tests {
     fn decisions_print_as_list_shows_them() {
         assert_eq!(floated(FloatReason::Rule).to_string(), "float (rule)");
         assert_eq!(floated(FloatReason::Remote).to_string(), "float (remote)");
+        assert_eq!(
+            floated(FloatReason::Elevated).to_string(),
+            "float (elevated)"
+        );
         assert_eq!(Decision::Tile.to_string(), "tile");
         assert_eq!(
             floated(FloatReason::NotResizable).to_string(),
